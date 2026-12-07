@@ -5,7 +5,11 @@
 !.env.example
 .phpactor.json
 .phpunit.result.cache
-/.codex
+/.codex/*
+!/.codex/agents/
+/.codex/agents/*
+!/.codex/agents/ba-agent.toml
+!/.codex/agents/qa-agent.toml
 /.cursor/
 /.idea
 /.nova

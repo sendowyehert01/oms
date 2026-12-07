@@ -142,3 +142,15 @@ Before relying on a package's API, confirm its installed version:
 - Run `vendor/bin/pest` to call the test runner directly. It accepts the same file path and `--filter=testName` arguments.
 
 </laravel-boost-guidelines>
+
+## Tickets, project status, QA, and business analysis
+
+Delegate requirements analysis, acceptance criteria, GitHub ticket creation and drafts, and ticket or project status reports to the business analyst, `ba-agent` ("Ma'am Cha").
+
+Delegate only OMS application QA to `qa-agent` ("Ella"). She designs test cases, runs focused tests for application behavior, reproduces application failures, and returns test results. If the user asks to reproduce an OMS application failure and file a bug, pass Ella's test evidence to Ma'am Cha to create the ticket.
+
+The main agent verifies Codex agent definitions, MCP connections, deployment workflows, and developer tooling. For mixed requests, delegate only the OMS application behavior checks to Ella.
+
+Launch each agent using its named role from `.codex/agents/`. If the launcher only supports generic tasks, read the corresponding TOML and start a fresh subagent with `fork_turns="none"`. Pass the file's `model` and `model_reasoning_effort` as the launcher's `model` and `reasoning_effort`, and include its `developer_instructions` in the task. Use a fresh launch when an existing agent is running a different model.
+
+Pass along the user's request, relevant conversation context, and any named repository, issue, pull request, or reporting period. Return the issue link for a published ticket, the unpublished text for a draft, or the requested analysis, status report, or test results.
