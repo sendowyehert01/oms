@@ -31,7 +31,7 @@ function startQuantityLimitOrder(TestCase $testCase): string
 function quantityLimitOrderData(string $key, array $items): array
 {
     return [
-        'submission_key' => $key, 'order_date' => '2026-11-03', 'terms_of_payment' => 'Net 30',
+        'submission_key' => $key, 'order_date' => '2026-11-03', 'terms_of_payment' => '30 days',
         'status' => 'Pending', 'items' => $items,
     ];
 }

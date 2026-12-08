@@ -70,7 +70,8 @@ class PaymentEntries
                     return $existingPayment;
                 }
 
-                $balanceInCents = $this->summary($order)['balance_in_cents'];
+                $summary = $this->summary($order);
+                $balanceInCents = $summary['balance_in_cents'];
 
                 if ($balanceInCents === 0) {
                     throw ValidationException::withMessages(['amount' => 'This order has no remaining balance.']);
@@ -86,6 +87,20 @@ class PaymentEntries
 
                 if ($data['payment_type'] === 'down_payment' && $amountInCents === $balanceInCents) {
                     throw ValidationException::withMessages(['payment_type' => 'Choose Fully Paid when settling the remaining balance.']);
+                }
+
+                $term = $order->paymentTerm();
+                if ($term === PaymentTerm::Cod && $data['payment_type'] !== 'full_payment') {
+                    throw ValidationException::withMessages(['payment_type' => 'COD orders require a Fully Paid entry for the remaining balance.']);
+                }
+                if ($term === PaymentTerm::Downpayment && $summary['total_paid_in_cents'] === 0 && $amountInCents !== $balanceInCents) {
+                    $requiredDownpayment = PaymentTerm::downpaymentInCents($summary['total_amount_in_cents']);
+                    if ($amountInCents !== $requiredDownpayment) {
+                        throw ValidationException::withMessages(['amount' => 'The first payment for a Downpayment order must be exactly 50% of the order total (PHP '.MoneyAmount::decimal($requiredDownpayment).'), or the full balance.']);
+                    }
+                    if ($data['payment_type'] !== 'down_payment') {
+                        throw ValidationException::withMessages(['payment_type' => 'Mark the first 50% payment as Downpayment.']);
+                    }
                 }
 
                 if ($receipt !== null) {

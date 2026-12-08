@@ -28,7 +28,7 @@ function validCreateOrderData(array $overrides = []): array
         'address' => '123 Market Street',
         'contact_number' => '09123456789',
         'order_date' => '2026-10-31',
-        'terms_of_payment' => 'Net 30',
+        'terms_of_payment' => '30 days',
         'status' => 'Pending',
         'items' => [
             ['product_name' => 'Plastic bags', 'quantity' => 2, 'unit_price' => '9.95'],
@@ -95,7 +95,7 @@ test('retained items have table actions linked to closed dialogs with all specif
             'puncher_other' => 'Custom punch', 'customization_notes' => 'Pack flat.',
         ],
     ];
-    $this->post(route('orders.creation.back'), ['submission_key' => $key, 'terms_of_payment' => 'Net 30', 'items' => $items]);
+    $this->post(route('orders.creation.back'), ['submission_key' => $key, 'terms_of_payment' => '30 days', 'items' => $items]);
 
     $response = $this->get(route('orders.creation.details', ['draft' => $key]))->assertOk();
     $document = new DOMDocument;
@@ -162,7 +162,7 @@ test('creating an order saves its customer and items and continues to payment wi
         'address' => '123 Market Street',
         'contact_number' => '09123456789',
     ]);
-    $this->assertDatabaseHas('orders', ['id' => 1, 'customer_id' => 1, 'order_date' => '2026-10-31', 'terms_of_payment' => 'Net 30', 'due_date' => null, 'status' => 'Pending']);
+    $this->assertDatabaseHas('orders', ['id' => 1, 'customer_id' => 1, 'order_date' => '2026-10-31', 'terms_of_payment' => '30 days', 'due_date' => null, 'status' => 'Pending']);
     $this->assertDatabaseCount('order_items', 2);
     $this->assertDatabaseHas('order_items', ['order_id' => 1, 'product_name' => 'Plastic bags', 'quantity' => '2 pcs', 'unit' => 'pcs', 'unit_price' => '9.95']);
     $this->assertDatabaseHas('order_items', ['order_id' => 1, 'product_name' => 'Zip bags', 'quantity' => '3 pcs', 'unit' => 'pcs', 'unit_price' => '3.10']);

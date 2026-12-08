@@ -2,6 +2,7 @@
 
 use App\Models\Customer;
 use App\Models\Order;
+use App\PaymentTerm;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\Schema;
@@ -26,7 +27,7 @@ function startPaymentTermsOrder(TestCase $testCase): string
 }
 
 /** @return array<string, mixed> */
-function paymentTermsOrderData(string $key, mixed $terms = 'Net 30'): array
+function paymentTermsOrderData(string $key, mixed $terms = 'COD'): array
 {
     return [
         'submission_key' => $key, 'order_date' => '2026-11-03', 'terms_of_payment' => $terms, 'status' => 'Pending',
@@ -34,16 +35,20 @@ function paymentTermsOrderData(string $key, mixed $terms = 'Net 30'): array
     ];
 }
 
-test('the order form replaces due date with a required payment terms text input', function (): void {
+test('the order form uses a required select for payment terms', function (): void {
     $key = startPaymentTermsOrder($this);
     $response = $this->get(route('orders.creation.details', ['draft' => $key]))->assertOk();
 
     $response->assertSee('Terms of Payment')->assertSee('name="terms_of_payment"', false)
-        ->assertDontSee('name="due_date"', false)->assertDontSee('Due date');
-    expect($response->getContent())->toMatch('/name="terms_of_payment"\s+type="text"[^>]+required[^>]+maxlength="255"/');
+        ->assertDontSee('name="due_date"', false)->assertDontSee('Due date')
+        ->assertSee('Select terms of payment');
+    expect($response->getContent())->toMatch('/<select[^>]*name="terms_of_payment"[^>]*required[^>]*>/');
+    foreach (PaymentTerm::cases() as $term) {
+        $response->assertSee('<option value="'.$term->value.'"', false);
+    }
 });
 
-test('free text payment terms save without a due date and appear in order details', function (string $terms): void {
+test('selected payment terms save without a due date and appear in order details', function (string $terms): void {
     $key = startPaymentTermsOrder($this);
     $data = paymentTermsOrderData($key, $terms);
     $data['due_date'] = 'a stale value from an older form';
@@ -56,7 +61,7 @@ test('free text payment terms save without a due date and appear in order detail
     $this->assertDatabaseCount('order_items', 1);
     $this->get(route('orders.show', ['order' => $order->id]))->assertOk()->assertSee('Terms of Payment')
         ->assertSee($terms)->assertSee('2.50')->assertDontSee('Legacy due date');
-})->with(['Cash on delivery', 'Net 30', '50% down payment, balance upon delivery', str_repeat('x', 255)]);
+})->with(PaymentTerm::values());
 
 test('invalid payment terms are rejected without creating an order', function (mixed $terms): void {
     $key = startPaymentTermsOrder($this);
@@ -71,38 +76,35 @@ test('invalid payment terms are rejected without creating an order', function (m
     'whitespace' => ['   '],
     'array' => [['invalid']],
     'number' => [30],
+    'legacy text' => ['Net 30'],
+    'cash on delivery text' => ['Cash on delivery'],
     'overlong' => [str_repeat('x', 256)],
 ]);
 
 test('payment terms survive back navigation and validation errors', function (): void {
     $key = startPaymentTermsOrder($this);
-    $data = paymentTermsOrderData($key, '50% down payment, balance upon delivery');
+    $data = paymentTermsOrderData($key, PaymentTerm::Downpayment->value);
     $this->post(route('orders.creation.back'), $data)->assertRedirect();
     $this->post(route('orders.creation.select-customer'), [
         'submission_key' => $key, 'customer_type' => 'existing', 'customer_id' => Customer::query()->value('id'),
     ])->assertRedirectToRoute('orders.creation.details', ['draft' => $key]);
     $this->get(route('orders.creation.details', ['draft' => $key]))->assertOk()
-        ->assertSee('value="50% down payment, balance upon delivery"', false);
+        ->assertSee('<option value="Downpayment" selected>', false);
 
     $data['items'][0]['quantity'] = 0;
     $this->post(route('orders.store'), $data)->assertSessionHasErrors('items.0.quantity');
     $this->get(route('orders.creation.details', ['draft' => $key]))->assertOk()
-        ->assertSee('value="50% down payment, balance upon delivery"', false);
+        ->assertSee('<option value="Downpayment" selected>', false);
 });
 
-test('payment terms are trimmed and escaped in retained input and order details', function (): void {
+test('unapproved payment terms are rejected and never rendered into the select', function (): void {
     $key = startPaymentTermsOrder($this);
     $terms = '<script>alert("payment terms")</script>';
     $data = paymentTermsOrderData($key, '  '.$terms.'  ');
     $data['items'][0]['quantity'] = 0;
-    $this->post(route('orders.store'), $data)->assertSessionHasErrors('items.0.quantity');
-    $this->get(route('orders.creation.details', ['draft' => $key]))->assertOk()->assertSee($terms)->assertDontSee($terms, false);
-
-    $data['items'][0]['quantity'] = 1;
-    $this->post(route('orders.store'), $data)->assertRedirectToRoute('orders.payments.create', ['order' => Order::query()->latest('id')->value('id')]);
-    $order = Order::query()->firstOrFail();
-    expect($order->terms_of_payment)->toBe($terms);
-    $this->get(route('orders.show', ['order' => $order->id]))->assertOk()->assertSee($terms)->assertDontSee($terms, false);
+    $this->post(route('orders.store'), $data)->assertSessionHasErrors('terms_of_payment');
+    $this->get(route('orders.creation.details', ['draft' => $key]))->assertOk()->assertDontSee($terms)->assertDontSee($terms, false);
+    $this->assertDatabaseCount('orders', 0);
 });
 
 test('payment terms migration preserves historical due dates without inventing terms', function (): void {

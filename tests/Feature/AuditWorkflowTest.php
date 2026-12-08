@@ -32,7 +32,7 @@ function auditOrderData(array $overrides = []): array
     return array_replace([
         'submission_key' => (string) Str::uuid(), 'customer_name' => 'Sendo Galang',
         'contact_person' => 'Sendo Galang', 'address' => '123 Market Street', 'contact_number' => '09123456789',
-        'order_date' => '2026-11-06', 'terms_of_payment' => 'Net 30', 'status' => 'Pending',
+        'order_date' => '2026-11-06', 'terms_of_payment' => '30 days', 'status' => 'Pending',
         'items' => [['product_name' => 'Plastic bags', 'quantity' => '100', 'unit' => 'pcs', 'unit_price' => '1.25']],
     ], $overrides);
 }

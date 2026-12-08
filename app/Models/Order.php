@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\PaymentTerm;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -45,6 +46,11 @@ class Order extends Model
     public function statusHistory(): HasMany
     {
         return $this->hasMany(OrderStatusHistory::class)->orderByDesc('id');
+    }
+
+    public function paymentTerm(): ?PaymentTerm
+    {
+        return PaymentTerm::tryFrom((string) $this->terms_of_payment);
     }
 
     /** @param Builder<Order> $query */

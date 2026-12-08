@@ -46,6 +46,9 @@ class OrderWorkflow
                     $locked->delivery_confirmed_by = null;
                     $locked->delivery_confirmed_by_name = null;
                     $locked->delivery_confirmed_at = null;
+                    if ($locked->paymentTerm()?->hasAutomaticDueDate()) {
+                        $locked->payment_due_date = null;
+                    }
                     break;
                 default:
                     throw ValidationException::withMessages(['action' => 'This status action is unavailable.']);

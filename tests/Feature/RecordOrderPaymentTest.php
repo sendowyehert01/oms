@@ -5,6 +5,7 @@ use App\Models\OrderItem;
 use App\Models\Payment;
 use App\MoneyAmount;
 use App\PaymentEntries;
+use App\PaymentTerm;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\Event;
@@ -18,9 +19,9 @@ beforeEach(function (): void {
     $this->withoutVite();
 });
 
-function paymentOrder(string $quantity = '100 pcs', string $price = '50.00'): Order
+function paymentOrder(string $quantity = '100 pcs', string $price = '50.00', string $terms = '30 days'): Order
 {
-    $order = Order::factory()->create(['order_date' => '2026-11-01', 'terms_of_payment' => 'Net 30', 'status' => 'Pending']);
+    $order = Order::factory()->create(['order_date' => '2026-11-01', 'terms_of_payment' => $terms, 'status' => 'Pending']);
     OrderItem::factory()->for($order)->create(['quantity' => $quantity, 'unit_price' => $price]);
 
     return $order;
@@ -38,13 +39,67 @@ function paymentData(array $overrides = []): array
 test('payment form shows the saved order and the amount date and payment choices', function (): void {
     $order = paymentOrder();
     $this->get(route('orders.payments.create', ['order' => $order]))->assertOk()
-        ->assertSee($order->customer->company_name)->assertSee('Net 30')->assertSee('5,000.00')
+        ->assertSee($order->customer->company_name)->assertSee('30 days')->assertSee('5,000.00')
         ->assertSee('Amount (PHP)')->assertSee('name="amount"', false)->assertSee('name="payment_date"', false)
         ->assertSee('Downpayment')->assertSee('Fully Paid')->assertSee('4. Payment details')
         ->assertSee('No payments recorded yet.')->assertSee('Unpaid');
     $this->assertDatabaseCount('payments', 0);
     $this->get(route('orders.show', ['order' => $order]))->assertOk()
         ->assertSee('href="'.route('orders.payments.create', ['order' => $order]).'"', false);
+});
+
+test('COD orders lock payment entry to the full remaining balance', function (): void {
+    $order = paymentOrder(terms: PaymentTerm::Cod->value);
+    $response = $this->get(route('orders.payments.create', ['order' => $order]))->assertOk()
+        ->assertSee('COD requires full payment')
+        ->assertSee('name="payment_type" value="full_payment"', false)
+        ->assertDontSee('data-payment-type', false);
+
+    expect($response->getContent())->toMatch('/<input[^>]*name="amount"[^>]*value="5000\.00"[^>]*readonly[^>]*>/');
+});
+
+test('COD payments must be full payments for the exact remaining balance', function (): void {
+    $order = paymentOrder(terms: PaymentTerm::Cod->value);
+    $this->post(route('orders.payments.store', ['order' => $order]), paymentData(['amount' => '1000.00']))
+        ->assertSessionHasErrors('payment_type');
+    $this->post(route('orders.payments.store', ['order' => $order]), paymentData(['amount' => '4999.99', 'payment_type' => 'full_payment']))
+        ->assertSessionHasErrors('amount');
+    expect(Payment::query()->count())->toBe(0);
+
+    $this->post(route('orders.payments.store', ['order' => $order]), paymentData(['amount' => '5000.00', 'payment_type' => 'full_payment']))
+        ->assertRedirectToRoute('orders.show', ['order' => $order])->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('payments', ['order_id' => $order->id, 'amount' => '5000.00', 'payment_type' => 'full_payment']);
+});
+
+test('the first downpayment is exactly half rounded half up and later installments remain allowed', function (): void {
+    $order = paymentOrder('1 pcs', '1.25', PaymentTerm::Downpayment->value);
+
+    foreach (['0.62', '0.64'] as $invalidAmount) {
+        $this->post(route('orders.payments.store', ['order' => $order]), paymentData(['amount' => $invalidAmount]))
+            ->assertSessionHasErrors('amount');
+    }
+    $this->assertDatabaseCount('payments', 0);
+
+    foreach (['0.63', '0.30'] as $amount) {
+        $this->post(route('orders.payments.store', ['order' => $order]), paymentData(['amount' => $amount]))
+            ->assertRedirectToRoute('orders.show', ['order' => $order])->assertSessionHasNoErrors();
+    }
+    $this->post(route('orders.payments.store', ['order' => $order]), paymentData(['amount' => '0.32', 'payment_type' => 'full_payment']))
+        ->assertRedirectToRoute('orders.show', ['order' => $order])->assertSessionHasNoErrors();
+
+    expect(app(PaymentEntries::class)->summary($order)['balance_in_cents'])->toBe(0);
+    $this->assertDatabaseHas('payments', ['order_id' => $order->id, 'amount' => '0.63', 'payment_type' => 'down_payment']);
+    $this->assertDatabaseHas('payments', ['order_id' => $order->id, 'amount' => '0.30', 'payment_type' => 'down_payment']);
+    $this->assertDatabaseHas('payments', ['order_id' => $order->id, 'amount' => '0.32', 'payment_type' => 'full_payment']);
+});
+
+test('a Downpayment order may be settled in full upfront', function (): void {
+    $order = paymentOrder('1 pcs', '1.25', PaymentTerm::Downpayment->value);
+
+    $this->post(route('orders.payments.store', ['order' => $order]), paymentData(['amount' => '1.25', 'payment_type' => 'full_payment']))
+        ->assertRedirectToRoute('orders.show', ['order' => $order])->assertSessionHasNoErrors();
+
+    expect(app(PaymentEntries::class)->summary($order)['balance_in_cents'])->toBe(0);
 });
 
 test('multiple downpayments and final settlement update the order payment history and balance', function (): void {

@@ -8,6 +8,10 @@
     $canUpdateProgress = auth()->user()->can('updateStatus', $order);
     $trackingAllowed = in_array($order->status, ['Pending', 'In production', 'Ready for delivery'], true) && ($order->status === 'Pending' || $order->item_tracking_started_at !== null);
     $canConfirmDelivery = $order->status === 'Ready for delivery' && $allReady;
+    $paymentTerm = $order->paymentTerm();
+    $requiredPaymentBeforeDeliveryInCents = $paymentTerm?->requiredBeforeDeliveryInCents($summary['total_amount_in_cents']);
+    $paymentReadyForDelivery = $requiredPaymentBeforeDeliveryInCents === null || $summary['total_paid_in_cents'] >= $requiredPaymentBeforeDeliveryInCents;
+    $paymentAmountDueBeforeDeliveryInCents = $requiredPaymentBeforeDeliveryInCents === null ? null : max(0, $requiredPaymentBeforeDeliveryInCents - $summary['total_paid_in_cents']);
     $deliveryConfirmed = $order->delivery_date !== null && filled($order->delivery_recipient) && $order->delivery_confirmed_at !== null && filled($order->delivery_confirmed_by_name);
     $isClosed = in_array($order->status, ['Delivered', 'Completed'], true);
     $needsHistoricalReview = (! $isClosed && ! $trackingAllowed && ! $canConfirmDelivery) || ($isClosed && ! $deliveryConfirmed);
@@ -75,12 +79,20 @@
         $nextDescription = 'Allocate available stock or finish production, then confirm the full ordered quantity and quality for each remaining item.';
         $nextHref = '#production-item-'.$remainingItems->first()->id;
         $nextLinkLabel = 'Go to item progress';
-    } elseif ($canConfirmDelivery) {
+    } elseif ($canConfirmDelivery && $paymentReadyForDelivery) {
         $currentStep = 2;
         $nextTitle = 'Confirm delivery after all items are received.';
         $nextDescription = 'All items are ready. Set a delivery target if useful, then record the actual delivery date and recipient in step 2.';
         $nextHref = '#delivery-confirmation';
         $nextLinkLabel = 'Go to delivery';
+    } elseif ($canConfirmDelivery) {
+        $currentStep = 2;
+        $nextTitle = 'Record the required payment before delivery.';
+        $nextDescription = $paymentTerm === \App\PaymentTerm::Cod
+            ? 'COD requires the full remaining balance before delivery can be confirmed.'
+            : 'At least 50% of the order total must be recorded as a downpayment before delivery can be confirmed.';
+        $nextHref = route('orders.payments.create', $order);
+        $nextLinkLabel = 'Record payment';
     } else {
         $nextTitle = 'Review recorded item progress.';
         $nextDescription = 'The items are marked ready but the order status needs review. Review the stock checks below before confirming delivery.';
@@ -131,7 +143,7 @@
             <a href="{{ $nextHref }}" @if (str_starts_with($nextHref, '#')) data-order-step-link @endif class="mt-3 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700">{{ $nextLinkLabel }}</a>
         @endif
     </div>
-    <p class="mt-4 text-xs text-slate-600 dark:text-slate-400">Payments can be recorded at any time. Production and delivery may proceed before payment; the balance must be settled before completion.</p>
+    <p class="mt-4 text-xs text-slate-600 dark:text-slate-400">Payments can be recorded at any time. COD orders must be fully paid and Downpayment orders must reach 50% before delivery; all balances must be settled before completion.</p>
 
     <div class="mt-4 space-y-3">
         <details id="order-step-prepare" @if ($currentStep === 1 || $prepareHasErrors) open @endif class="group scroll-mt-24 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -182,7 +194,7 @@
             </summary>
             <div class="border-t border-slate-200 p-4 sm:p-5 dark:border-slate-800">
                 <x-order-schedule-panel :order="$order" />
-                <x-delivery-panel :order="$order" :all-ready="$allReady" :delivery-confirmed="$deliveryConfirmed" />
+                <x-delivery-panel :order="$order" :all-ready="$allReady" :delivery-confirmed="$deliveryConfirmed" :payment-term="$paymentTerm" :payment-amount-due-in-cents="$paymentAmountDueBeforeDeliveryInCents" :payment-ready="$paymentReadyForDelivery" />
             </div>
         </details>
 

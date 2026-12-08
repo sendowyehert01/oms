@@ -38,7 +38,7 @@ function orderFlowDetailsData(string $submissionKey, array $overrides = []): arr
     return array_replace([
         'submission_key' => $submissionKey,
         'order_date' => '2026-11-02',
-        'terms_of_payment' => 'Net 30',
+        'terms_of_payment' => '30 days',
         'status' => 'Pending',
         'items' => [
             ['product_name' => 'Plastic bags', 'quantity' => 2, 'unit_price' => '9.95'],

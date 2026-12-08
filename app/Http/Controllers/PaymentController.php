@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StorePaymentRequest;
 use App\Models\Order;
 use App\Models\Payment;
+use App\MoneyAmount;
 use App\OrderEntries;
 use App\PaymentEntries;
 use App\PaymentReceiptStorage;
+use App\PaymentTerm;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -28,8 +30,21 @@ class PaymentController extends Controller
         $submissionKey = is_string($submissionKey) && Str::isUuid($submissionKey) ? $submissionKey : (string) Str::uuid();
         $paymentTypes = Payment::TYPES;
         $receiptUploadsAvailable = $receiptStorage->available();
+        $term = $order->paymentTerm();
+        $firstPayment = $summary['total_paid_in_cents'] === 0;
+        $forceFullPayment = $term === PaymentTerm::Cod;
+        $requiredDownpaymentInCents = $term === PaymentTerm::Downpayment && $firstPayment
+            ? PaymentTerm::downpaymentInCents($summary['total_amount_in_cents'])
+            : null;
+        $defaultPaymentType = $forceFullPayment ? 'full_payment' : 'down_payment';
+        $defaultAmount = $forceFullPayment
+            ? MoneyAmount::decimal($summary['balance_in_cents'])
+            : ($requiredDownpaymentInCents === null ? '' : MoneyAmount::decimal($requiredDownpaymentInCents));
 
-        return view('orders.payment', compact('order', 'summary', 'orderNumber', 'submissionKey', 'paymentTypes', 'receiptUploadsAvailable'));
+        return view('orders.payment', compact(
+            'order', 'summary', 'orderNumber', 'submissionKey', 'paymentTypes', 'receiptUploadsAvailable',
+            'term', 'firstPayment', 'forceFullPayment', 'requiredDownpaymentInCents', 'defaultPaymentType', 'defaultAmount',
+        ));
     }
 
     public function store(StorePaymentRequest $request, Order $order, PaymentEntries $paymentEntries): RedirectResponse

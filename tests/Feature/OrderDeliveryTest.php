@@ -5,6 +5,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\User;
 use App\PaymentEntries;
+use App\PaymentTerm;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Exceptions;
@@ -45,6 +46,13 @@ function settleDeliveryOrder(Order $order): void
     ]);
 }
 
+function recordDeliveryPayment(Order $order, string $amount, string $type = 'down_payment'): void
+{
+    app(PaymentEntries::class)->create($order->id, [
+        'submission_key' => (string) Str::uuid(), 'amount' => $amount, 'payment_date' => '2026-11-05', 'payment_type' => $type,
+    ]);
+}
+
 test('full delivery records recipient date actor and history even while unpaid', function (): void {
     $order = deliveryOrder();
     $payload = deliveryPayload($order);
@@ -56,6 +64,89 @@ test('full delivery records recipient date actor and history even while unpaid',
     expect($fresh->statusHistory()->count())->toBe(1);
     expect($fresh->statusHistory()->first()->notes)->toContain('Alex Cruz', '2026-11-05');
     $this->get(route('orders.show', $order))->assertOk()->assertSee('Full delivery confirmed')->assertSee('Alex Cruz')->assertSee('Outstanding balance');
+});
+
+test('COD delivery requires full payment and sets the due date from the delivery date', function (): void {
+    $order = deliveryOrder(['terms_of_payment' => PaymentTerm::Cod->value, 'payment_due_date' => '2026-12-31']);
+
+    $this->postJson(route('orders.status.update', $order), deliveryPayload($order))
+        ->assertUnprocessable()->assertJsonValidationErrors('action');
+    expect($order->fresh()->delivery_date)->toBeNull()->and($order->fresh()->payment_due_date->toDateString())->toBe('2026-12-31');
+    $this->get(route('orders.show', $order))->assertOk()
+        ->assertSee('COD requires the full remaining balance before delivery can be confirmed.')
+        ->assertDontSee('id="delivery-confirmation-action"', false);
+
+    recordDeliveryPayment($order, '125.00', 'full_payment');
+    $this->postJson(route('orders.status.update', $order->fresh()), deliveryPayload($order->fresh()))->assertRedirect();
+    expect($order->fresh()->status)->toBe('Delivered')->and($order->fresh()->payment_due_date->toDateString())->toBe('2026-11-05');
+});
+
+test('credit terms allow delivery without payment and calculate the due date from delivery', function (string $terms, int $days): void {
+    $order = deliveryOrder(['terms_of_payment' => $terms, 'payment_due_date' => '2026-12-31']);
+
+    $this->postJson(route('orders.status.update', $order), deliveryPayload($order))->assertRedirect();
+
+    expect($order->fresh()->status)->toBe('Delivered')
+        ->and($order->fresh()->payment_due_date->toDateString())->toBe(Carbon::parse('2026-11-05')->addDays($days)->toDateString())
+        ->and($order->fresh()->payments()->count())->toBe(0);
+})->with([
+    [PaymentTerm::Days15->value, 15],
+    [PaymentTerm::Days30->value, 30],
+    [PaymentTerm::Days45->value, 45],
+    [PaymentTerm::Days60->value, 60],
+]);
+
+test('downpayment delivery requires half the total and does not invent a due date', function (): void {
+    $order = deliveryOrder(['terms_of_payment' => PaymentTerm::Downpayment->value]);
+    $order->payments()->create(['payment_date' => '2026-11-05', 'amount' => '62.49', 'payment_type' => 'down_payment']);
+
+    $this->postJson(route('orders.status.update', $order), deliveryPayload($order))
+        ->assertUnprocessable()->assertJsonValidationErrors('action');
+    $this->get(route('orders.show', $order))->assertOk()
+        ->assertSee('At least 50% of the order total must be recorded as a downpayment before delivery can be confirmed.')
+        ->assertDontSee('id="delivery-confirmation-action"', false);
+
+    recordDeliveryPayment($order, '0.01');
+    $this->postJson(route('orders.status.update', $order->fresh()), deliveryPayload($order->fresh()))->assertRedirect();
+
+    expect($order->fresh()->status)->toBe('Delivered')->and($order->fresh()->payment_due_date)->toBeNull();
+});
+
+test('a manual due date is preserved for downpayment orders through delivery and reopening', function (): void {
+    $order = deliveryOrder(['terms_of_payment' => PaymentTerm::Downpayment->value, 'payment_due_date' => '2026-12-31']);
+    recordDeliveryPayment($order, '62.50');
+
+    $this->postJson(route('orders.status.update', $order), deliveryPayload($order))->assertRedirect();
+    expect($order->fresh()->payment_due_date->toDateString())->toBe('2026-12-31');
+
+    $this->postJson(route('orders.status.update', $order->fresh()), deliveryPayload($order->fresh(), 'reopen', ['notes' => 'Correct delivery']))
+        ->assertRedirect();
+    expect($order->fresh()->payment_due_date->toDateString())->toBe('2026-12-31');
+});
+
+test('admins may override an automatic due date after delivery', function (): void {
+    $order = deliveryOrder(['terms_of_payment' => PaymentTerm::Days30->value]);
+    $this->postJson(route('orders.status.update', $order), deliveryPayload($order))->assertRedirect();
+    expect($order->fresh()->payment_due_date->toDateString())->toBe('2026-12-05');
+
+    $this->postJson(route('orders.payment-due-date.update', $order), [
+        'submission_key' => (string) Str::uuid(),
+        'workflow_version' => $order->fresh()->workflow_version,
+        'payment_due_date' => '2026-12-31',
+    ])->assertRedirect();
+
+    expect($order->fresh()->status)->toBe('Delivered')->and($order->fresh()->payment_due_date->toDateString())->toBe('2026-12-31');
+});
+
+test('reopening clears an automatic due date', function (): void {
+    $order = deliveryOrder(['terms_of_payment' => PaymentTerm::Days30->value]);
+    $this->postJson(route('orders.status.update', $order), deliveryPayload($order))->assertRedirect();
+    expect($order->fresh()->payment_due_date->toDateString())->toBe('2026-12-05');
+
+    $this->postJson(route('orders.status.update', $order->fresh()), deliveryPayload($order->fresh(), 'reopen', ['notes' => 'Correct delivery']))
+        ->assertRedirect();
+
+    expect($order->fresh()->status)->toBe('Pending')->and($order->fresh()->payment_due_date)->toBeNull();
 });
 
 test('completion works for either payment and delivery ordering and exact retries are safe', function (bool $payFirst): void {

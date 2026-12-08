@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\Customer;
 use App\Models\Order;
+use App\PaymentTerm;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
@@ -23,7 +24,7 @@ class OrderFactory extends Factory
             'customer_id' => Customer::factory(),
             'order_date' => now()->toDateString(),
             'due_date' => null,
-            'terms_of_payment' => 'Cash on delivery',
+            'terms_of_payment' => PaymentTerm::Days30->value,
             'status' => 'Pending',
             'workflow_version' => 0,
             'submission_key' => (string) Str::uuid(),

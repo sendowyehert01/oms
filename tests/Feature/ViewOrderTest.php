@@ -30,7 +30,7 @@ function createViewOrderFixture(array $customerAttributes = [], array $orderAttr
 
     $order = Order::factory()->for($customer)->create(array_replace([
         'order_date' => '2026-10-31',
-        'terms_of_payment' => 'Net 30',
+        'terms_of_payment' => '30 days',
         'status' => 'In production',
     ], $orderAttributes));
 
@@ -84,7 +84,7 @@ test('details display the selected order customer and all its item prices subtot
         ->assertSee('09123456789')
         ->assertSee('Oct 31, 2026')
         ->assertSee('Terms of Payment')
-        ->assertSee('Net 30')
+        ->assertSee('30 days')
         ->assertSee('In production')
         ->assertSeeInOrder(['Plastic bags', '9.95', '19.90', 'Zip bags', '3.10', '9.30', 'Total amount (PHP)', '29.20'])
         ->assertDontSee('Other customer')
