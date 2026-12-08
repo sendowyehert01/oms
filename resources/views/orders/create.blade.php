@@ -22,7 +22,7 @@
             <div class="grid gap-4 sm:grid-cols-3">
                 <x-form-input name="order_date" label="Order date" type="date" :value="$orderInput['order_date'] ?? now()->toDateString()" />
                 <x-form-input name="target_delivery_date" label="Target delivery date" type="date" :required="false" :value="$orderInput['target_delivery_date'] ?? ''" />
-                <x-form-input name="terms_of_payment" label="Terms of Payment" :value="$orderInput['terms_of_payment'] ?? ''" maxlength="255" placeholder="e.g. Cash on delivery or Net 30" />
+                <x-form-select name="terms_of_payment" label="Terms of Payment" :options="\App\PaymentTerm::values()" :value="$orderInput['terms_of_payment'] ?? ''" placeholder="Select terms of payment" />
                 @if (auth()->user()->isAdmin())
                     <x-form-input name="payment_due_date" label="Payment due date" type="date" :required="false" :value="$orderInput['payment_due_date'] ?? ''" />
                 @endif

@@ -123,11 +123,11 @@ test('customer and order pagination remain bounded and filters affect totals', f
 });
 
 test('admin due date edits retain terms and are audited idempotent and revision checked', function (): void {
-    $order = balanceOrder(['terms_of_payment' => 'Net 30', 'due_date' => '2026-11-30']);
+    $order = balanceOrder(['terms_of_payment' => '30 days', 'due_date' => '2026-11-30']);
     $payload = dueDatePayload($order);
     $this->postJson(route('orders.payment-due-date.update', $order), $payload)->assertRedirect();
     $this->postJson(route('orders.payment-due-date.update', $order), $payload)->assertRedirect();
-    expect($order->fresh()->payment_due_date->toDateString())->toBe('2026-11-04')->and($order->fresh()->terms_of_payment)->toBe('Net 30')->and($order->fresh()->due_date->toDateString())->toBe('2026-11-30');
+    expect($order->fresh()->payment_due_date->toDateString())->toBe('2026-11-04')->and($order->fresh()->terms_of_payment)->toBe('30 days')->and($order->fresh()->due_date->toDateString())->toBe('2026-11-30');
     expect($order->statusHistory()->count())->toBe(1);
     $this->postJson(route('orders.payment-due-date.update', $order), dueDatePayload($order))->assertUnprocessable()->assertJsonValidationErrors('workflow_version');
     $this->postJson(route('orders.payment-due-date.update', $order), [...$payload, 'payment_due_date' => '2026-11-07'])->assertUnprocessable()->assertJsonValidationErrors('submission_key');
@@ -158,7 +158,7 @@ test('payment due dates validate and remain optional without parsing credit term
 test('creation accepts admin due dates and rejects forged staff due dates', function (): void {
     $data = [
         'submission_key' => (string) Str::uuid(), 'customer_name' => 'Credit client', 'contact_person' => 'Alex',
-        'contact_number' => '09123456789', 'address' => 'Test address', 'order_date' => '2026-11-01', 'terms_of_payment' => 'Net 30',
+        'contact_number' => '09123456789', 'address' => 'Test address', 'order_date' => '2026-11-01', 'terms_of_payment' => '30 days',
         'status' => 'Pending', 'payment_due_date' => '2026-11-30', 'items' => [['product_name' => 'Bags', 'quantity' => '10', 'unit_price' => '1.25', 'unit' => 'pcs']],
     ];
     $this->postJson(route('orders.store'), $data)->assertRedirect();

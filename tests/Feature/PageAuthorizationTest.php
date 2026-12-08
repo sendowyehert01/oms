@@ -34,7 +34,7 @@ function authorizationOrderData(array $overrides = []): array
     return array_replace([
         'submission_key' => (string) Str::uuid(), 'customer_name' => 'New staff client',
         'contact_person' => 'Alex', 'address' => 'Market Street', 'contact_number' => '09123456789',
-        'order_date' => '2026-11-04', 'terms_of_payment' => 'Cash', 'status' => 'Pending',
+        'order_date' => '2026-11-04', 'terms_of_payment' => '30 days', 'status' => 'Pending',
         'items' => [['product_name' => 'Bag', 'quantity' => 10, 'unit_price' => '100.00']],
     ], $overrides);
 }

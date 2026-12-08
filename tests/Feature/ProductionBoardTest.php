@@ -105,7 +105,7 @@ test('admin schedule edits are audited idempotent and protected against stale su
     $this->postJson(route('orders.schedule.update', $order), schedulePayload($order))->assertUnprocessable()->assertJsonValidationErrors('workflow_version');
     $this->postJson(route('orders.schedule.update', $order), [...$data, 'target_delivery_date' => '2026-11-08'])->assertUnprocessable()->assertJsonValidationErrors('submission_key');
     $this->postJson(route('orders.schedule.update', $order), schedulePayload($order->fresh(), ['target_delivery_date' => null]))->assertRedirect();
-    expect($order->fresh()->target_delivery_date)->toBeNull()->and($order->fresh()->terms_of_payment)->toBe('Cash on delivery');
+    expect($order->fresh()->target_delivery_date)->toBeNull()->and($order->fresh()->terms_of_payment)->toBe('30 days');
 });
 
 test('staff schedule only orders they created and cannot update production through scheduling', function (): void {
@@ -137,10 +137,10 @@ test('schedules reject invalid dates and changes to delivered or completed order
 test('creation stores a separate delivery target without altering payment terms or legacy date', function (): void {
     $data = [
         'submission_key' => (string) Str::uuid(), 'customer_name' => 'Schedule client', 'contact_person' => 'Alex',
-        'contact_number' => '09123456789', 'address' => 'Test address', 'order_date' => '2026-11-01', 'terms_of_payment' => 'Net 30',
+        'contact_number' => '09123456789', 'address' => 'Test address', 'order_date' => '2026-11-01', 'terms_of_payment' => '30 days',
         'status' => 'Pending', 'target_delivery_date' => '2026-11-07', 'items' => [['product_name' => 'Bags', 'quantity' => '10', 'unit_price' => '1.25', 'unit' => 'pcs']],
     ];
     $this->postJson(route('orders.store'), $data)->assertRedirect();
     $order = Order::query()->first();
-    expect($order->target_delivery_date->toDateString())->toBe('2026-11-07')->and($order->due_date)->toBeNull()->and($order->terms_of_payment)->toBe('Net 30');
+    expect($order->target_delivery_date->toDateString())->toBe('2026-11-07')->and($order->due_date)->toBeNull()->and($order->terms_of_payment)->toBe('30 days');
 });

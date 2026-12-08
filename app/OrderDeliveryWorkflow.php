@@ -22,6 +22,16 @@ class OrderDeliveryWorkflow
         if (! is_string($date) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || $date < $order->order_date->toDateString() || $date > now(config('app.reporting_timezone'))->toDateString() || blank($data['delivery_recipient'] ?? null)) {
             throw ValidationException::withMessages(['delivery_date' => 'Enter a recipient and a valid delivery date between the order date and today.']);
         }
+        $summary = $this->payments->summary($order);
+        $term = $order->paymentTerm();
+        $requiredBeforeDelivery = $term?->requiredBeforeDeliveryInCents($summary['total_amount_in_cents']);
+        if ($requiredBeforeDelivery !== null && $summary['total_paid_in_cents'] < $requiredBeforeDelivery) {
+            $message = $term === PaymentTerm::Cod
+                ? 'Record the full payment before confirming delivery for a COD order.'
+                : 'Record at least the required 50% downpayment of PHP '.MoneyAmount::decimal($requiredBeforeDelivery).' before confirming delivery.';
+
+            throw ValidationException::withMessages(['action' => $message]);
+        }
         $order->delivery_date = $date;
         $order->delivery_recipient = $data['delivery_recipient'];
         $order->delivery_notes = $data['notes'] ?? null;
@@ -29,6 +39,9 @@ class OrderDeliveryWorkflow
         $order->delivery_confirmed_by_name = $actor->name;
         $order->delivery_confirmed_at = now();
         $order->status = OrderStatus::Delivered->value;
+        if ($term?->hasAutomaticDueDate()) {
+            $order->payment_due_date = $term->dueDateFor($date);
+        }
     }
 
     public function complete(Order $order): void

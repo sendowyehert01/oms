@@ -177,7 +177,7 @@ test('orders use their order date and include clients created outside the range'
 test('order exports include details and all payments without duplicating financial totals', function (): void {
     $client = Customer::factory()->for($this->admin, 'creator')->create(['company_name' => 'Acme Packaging']);
     $order = Order::factory()->for($client)->for($this->admin, 'creator')->create([
-        'order_date' => '2026-11-03', 'payment_due_date' => '2026-11-04', 'terms_of_payment' => 'Net 30',
+        'order_date' => '2026-11-03', 'payment_due_date' => '2026-11-04', 'terms_of_payment' => '30 days',
         'status' => 'Delivered',
     ]);
     OrderItem::factory()->for($order)->withSpecifications()->readyForDelivery()->create(['product_name' => 'Transparent Bags']);
@@ -200,7 +200,7 @@ test('order exports include details and all payments without duplicating financi
         'Customer Name' => 'Acme Packaging', 'Order Date' => '46329',
         'Order Items' => 'Transparent Bags, Paper Bags',
         'Remarks' => 'Transparent Bags: Pack in bundles of 100.; Paper Bags: Confirm size before packing.',
-        'Balance' => '100.00', 'Total Amount' => '175.00', 'Terms of Payment' => 'Net 30',
+        'Balance' => '100.00', 'Total Amount' => '175.00', 'Terms of Payment' => '30 days',
         'Payment Status' => 'Partially paid (Overdue)',
     ]]);
     expect($sheets['Orders']->document->textContent)->not->toContain('private-receipt-path', 'private-bucket', $this->admin->password);
@@ -210,7 +210,7 @@ test('overdue and payment statuses use actual balances and the reporting day', f
     $this->travelTo(new DateTimeImmutable('2026-11-04 17:00:00 UTC'));
     $order = Order::factory()->hasItems(1)->create([
         'order_date' => '2026-11-01', 'payment_due_date' => $dueDate, 'due_date' => '2026-11-01',
-        'terms_of_payment' => 'Net 30', 'target_delivery_date' => '2026-11-02',
+        'terms_of_payment' => '30 days', 'target_delivery_date' => '2026-11-02',
     ]);
     if ($paid !== '0.00') {
         Payment::factory()->for($order)->create(['amount' => $paid, 'payment_type' => 'full_payment']);

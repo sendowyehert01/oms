@@ -100,7 +100,7 @@ test('creating an order dispatches model events for its customer order and items
         'address' => '123 Market Street',
         'contact_number' => '09123456789',
         'order_date' => '2026-10-31',
-        'terms_of_payment' => 'Net 30',
+        'terms_of_payment' => '30 days',
         'status' => 'Pending',
         'items' => [
             ['product_name' => 'Plastic bags', 'quantity' => 2, 'unit_price' => '9.95'],

@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\OrderDrafts;
 use App\OrderStatus;
+use App\PaymentTerm;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\NestedRules;
@@ -71,7 +72,7 @@ class StoreOrderRequest extends FormRequest
             'contact_number' => [Rule::excludeIf($this->filled('customer_id')), 'required_without:customer_id', 'string', 'max:30'],
             'order_date' => ['required', 'date_format:Y-m-d'],
             'target_delivery_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:order_date'],
-            'terms_of_payment' => ['required', 'string', 'max:255'],
+            'terms_of_payment' => ['required', 'string', Rule::in(PaymentTerm::values())],
             'payment_due_date' => [Rule::prohibitedIf(! $this->user()->isAdmin()), 'nullable', 'date_format:Y-m-d', 'after_or_equal:order_date'],
             'status' => ['required', Rule::in([OrderStatus::Pending->value])],
             'items' => ['required', 'array', 'min:1', 'max:100'],

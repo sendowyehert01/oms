@@ -35,7 +35,7 @@ function workflowCreateOrderData(string $status): array
     return [
         'submission_key' => (string) Str::uuid(), 'customer_name' => 'Workflow Client',
         'contact_person' => 'Alex Cruz', 'contact_number' => '09123456789', 'address' => '123 Market Street',
-        'order_date' => '2026-11-04', 'terms_of_payment' => 'Net 30', 'status' => $status,
+        'order_date' => '2026-11-04', 'terms_of_payment' => '30 days', 'status' => $status,
         'items' => [['product_name' => 'Plastic bags', 'quantity' => '10', 'unit' => 'pcs', 'unit_price' => '1.50']],
     ];
 }

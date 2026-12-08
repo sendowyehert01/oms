@@ -6,11 +6,15 @@ if (form) {
     const submitButton = form.querySelector('[data-submit-payment]');
     let isSubmitting = false;
 
-    typeInput.addEventListener('change', () => {
-        if (typeInput.value === 'full_payment') {
-            amountInput.value = form.dataset.paymentBalance;
-        }
-    });
+    if (typeInput) {
+        typeInput.addEventListener('change', () => {
+            if (typeInput.value === 'full_payment') {
+                amountInput.value = form.dataset.paymentBalance;
+            } else if (form.dataset.paymentFirst === '1' && form.dataset.paymentDownpayment) {
+                amountInput.value = form.dataset.paymentDownpayment;
+            }
+        });
+    }
 
     form.addEventListener('submit', (event) => {
         if (isSubmitting) {
