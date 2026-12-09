@@ -79,9 +79,12 @@ class DataExports
             ['label' => 'Total Amount', 'type' => 'money'],
             ['label' => 'Terms of Payment'],
             ['label' => 'Payment Status'],
+            ['label' => 'Created By'],
+            ['label' => 'Due Date', 'type' => 'date'],
+            ['label' => 'Paid in Full Date', 'type' => 'date'],
         ]);
         $today = $generatedAt->toDateString();
-        $query = Order::query()->whereBetween('order_date', [$dateFrom, $dateTo])->with(['customer', 'items', 'payments']);
+        $query = Order::query()->whereBetween('order_date', [$dateFrom, $dateTo])->with(['customer', 'creator:id,name', 'items', 'payments']);
 
         foreach ($query->lazyById(200) as $order) {
             $summary = $this->payments->summary($order);
@@ -95,8 +98,28 @@ class DataExports
                 $order->customer->company_name, $order->order_date, $order->items->pluck('product_name')->implode(', '), $remarks,
                 MoneyAmount::decimal($summary['balance_in_cents']), MoneyAmount::decimal($summary['total_amount_in_cents']),
                 $order->terms_of_payment, $summary['status'].' ('.$dueStatus.')',
+                $order->creator?->name, $order->payment_due_date,
+                $this->paidInFullDate($summary['total_amount_in_cents'], $summary['payments']),
             ]);
         }
+    }
+
+    /** @param array<int, array{date: string, amount_in_cents: int}> $paymentsByDate */
+    private function paidInFullDate(int $totalInCents, array $paymentsByDate): ?string
+    {
+        if ($totalInCents === 0) {
+            return null;
+        }
+
+        $paidInCents = 0;
+        foreach ($paymentsByDate as $payment) {
+            $paidInCents += $payment['amount_in_cents'];
+            if ($paidInCents >= $totalInCents) {
+                return $payment['date'];
+            }
+        }
+
+        return null;
     }
 
     private function dueStatus(Order $order, int $balanceInCents, string $today): string

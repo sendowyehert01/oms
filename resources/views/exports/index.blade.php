@@ -33,7 +33,7 @@
                         @if ($type === 'clients')
                             <p class="mt-2 leading-6 text-slate-600 dark:text-slate-400">A client list with client ID, company name, contact person, contact number, address, created date, and creator.</p>
                         @else
-                            <p class="mt-2 leading-6 text-slate-600 dark:text-slate-400">An order list with order status, order ID, customer name, order date, items, remarks, balance, total amount, terms of payment, and payment status including overdue status.</p>
+                            <p class="mt-2 leading-6 text-slate-600 dark:text-slate-400">An order list with order status, order ID, customer name, order date, items, remarks, balance, total amount, terms of payment, and payment status including overdue status. Created By identifies who entered the order. Due Date is the payment deadline, and Paid in Full Date shows when recorded payments covered the order total.</p>
                         @endif
                     </div>
 

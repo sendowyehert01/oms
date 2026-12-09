@@ -24,9 +24,16 @@ test('Excel workbooks preserve the supplied template and replace placeholders wi
         ['label' => 'Order Date', 'type' => 'date'], ['label' => 'Order Items'], ['label' => 'Remarks'],
         ['label' => 'Balance', 'type' => 'money'], ['label' => 'Total Amount', 'type' => 'money'],
         ['label' => 'Terms of Payment'], ['label' => 'Payment Status'],
+        ['label' => 'Created By'], ['label' => 'Due Date', 'type' => 'date'], ['label' => 'Paid in Full Date', 'type' => 'date'],
     ]);
-    $sheet->appendRow(['Pending', 'ORD-2026-0001', 'Acme', '2026-11-04', 'Plastic bags', 'Bundle 100', '75.25', '125.00', 'Net 30', 'Partially paid (Overdue)']);
-    $sheet->appendRow(['Completed', 'ORD-2026-0002', 'Beta', null, 'Mailers', null, '0.00', '50.00', 'Cash', 'Fully paid (Settled)']);
+    $sheet->appendRow([
+        'Pending', 'ORD-2026-0001', 'Acme', '2026-11-04', 'Plastic bags', 'Bundle 100',
+        '75.25', '125.00', 'Net 30', 'Partially paid (Overdue)', 'Order Staff Member', '2026-11-10', null,
+    ]);
+    $sheet->appendRow([
+        'Completed', 'ORD-2026-0002', 'Beta', null, 'Mailers', null,
+        '0.00', '50.00', 'Cash', 'Fully paid (Settled)', null, null, '2026-11-05',
+    ]);
 
     try {
         $path = $workbook->build();
@@ -60,7 +67,10 @@ test('Excel workbooks preserve the supplied template and replace placeholders wi
         expect($xml->evaluate('string(//s:c[@r="A3"]/s:is/s:t)'))->toBe('Nov 5, 2026 4:00 PM (Asia/Manila)');
         expect($xml->evaluate('string(//s:c[@r="A5"]/s:is/s:t)'))->toBe('List of Orders');
         expect($xml->evaluate('string(//s:c[@r="A6"]/s:is/s:t)'))->toBe('Nov 1, 2026 to Nov 5, 2026');
-        expect($xml->evaluate('string(//s:dimension/@ref)'))->toBe('A1:J9');
+        expect($xml->evaluate('string(//s:dimension/@ref)'))->toBe('A1:M9');
+        expect($xml->evaluate('count(//s:row[count(s:c) = 13])'))->toBe(9.0);
+        expect($xml->evaluate('string(//s:c[@r="J4"]/@s)'))->toBe('4');
+        expect($xml->evaluate('string(//s:c[@r="M4"]/@s)'))->toBe('5');
         expect($xml->evaluate('string(//s:c[@r="G8"]/s:v)'))->toBe('75.25');
         expect($xml->evaluate('string(//s:c[@r="D8"]/s:v)'))->toBe('46330');
         expect($xml->evaluate('string(//s:c[@r="D8"]/@s)'))->toBe('8');

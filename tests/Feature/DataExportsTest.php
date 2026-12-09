@@ -86,6 +86,7 @@ test('administrators can find separate client and order exports in the navigatio
     $document = new DOMDocument;
     $document->loadHTML($response->getContent(), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
     $html = new DOMXPath($document);
+    expect($html->evaluate('string(//section[@aria-labelledby="orders-export-heading"])'))->toContain('Created By', 'Due Date', 'Paid in Full Date');
     expect($html->evaluate('count(//form[starts-with(@action, "'.route('exports.index').'")]/@data-busy-form)'))->toBe(0.0);
     $this->assertDatabaseHas('audit_logs', [
         'actor_id' => $this->admin->id, 'action' => 'tab_switched', 'subject_name' => 'Data Exports',
@@ -146,7 +147,7 @@ test('client exports include both reporting-date boundaries and preserve contact
     expect($sheets['Clients']->evaluate('string(//s:c[@r="F8"]/@s)'))->toBe('8');
     expect($sheets['Clients']->evaluate('count(//s:row[@r="7"]/s:c)'))->toBe(7.0);
     expect($sheets['Clients']->evaluate('count(//s:col)'))->toBe(7.0);
-    expect($sheets['Clients']->evaluate('count(//s:c[starts-with(@r, "H") or starts-with(@r, "I") or starts-with(@r, "J")])'))->toBe(0.0);
+    expect($sheets['Clients']->evaluate('count(//s:row[count(s:c) = 7])'))->toBe(9.0);
     expect($sheets['Clients']->evaluate('string(//s:dimension/@ref)'))->toBe('A1:G9');
     expect($sheets['Clients']->evaluate('count(//s:row[@spans="1:7"])'))->toBe(9.0);
     expect($sheets['Clients']->evaluate('count(//s:mergeCell[contains(@ref, ":G")])'))->toBe(6.0);
@@ -157,7 +158,7 @@ test('orders use their order date and include clients created outside the range'
     $client = Customer::factory()->create(['company_name' => 'Established client', 'created_at' => '2020-01-01 00:00:00']);
     Order::factory()->for($client)->count(4)->sequence(
         ['order_date' => '2026-10-31', 'created_at' => '2026-11-03 00:00:00'],
-        ['order_date' => '2026-11-01', 'created_at' => '2026-10-01 00:00:00'],
+        ['order_date' => '2026-11-01', 'created_at' => '2026-10-01 00:00:00', 'due_date' => '2026-11-02'],
         ['order_date' => '2026-11-05', 'created_at' => '2026-12-01 00:00:00'],
         ['order_date' => '2026-11-06', 'created_at' => '2026-11-03 00:00:00'],
     )->create();
@@ -172,13 +173,17 @@ test('orders use their order date and include clients created outside the range'
     expect(array_column($rows, 'Order ID'))->toBe(['ORD-2026-0002', 'ORD-2026-0003']);
     expect(array_column($rows, 'Order Date'))->toBe(['46327', '46331']);
     expect(array_column($rows, 'Customer Name'))->toBe(['Established client', 'Established client']);
+    expect(array_column($rows, 'Created By'))->toBe(['', '']);
+    expect(array_column($rows, 'Due Date'))->toBe(['', '']);
+    expect(array_column($rows, 'Paid in Full Date'))->toBe(['', '']);
 });
 
 test('order exports include details and all payments without duplicating financial totals', function (): void {
     $client = Customer::factory()->for($this->admin, 'creator')->create(['company_name' => 'Acme Packaging']);
-    $order = Order::factory()->for($client)->for($this->admin, 'creator')->create([
+    $creator = User::factory()->create(['name' => 'Order Staff Member']);
+    $order = Order::factory()->for($client)->for($creator, 'creator')->create([
         'order_date' => '2026-11-03', 'payment_due_date' => '2026-11-04', 'terms_of_payment' => '30 days',
-        'status' => 'Delivered',
+        'status' => 'Delivered', 'due_date' => '2026-11-07',
     ]);
     OrderItem::factory()->for($order)->withSpecifications()->readyForDelivery()->create(['product_name' => 'Transparent Bags']);
     OrderItem::factory()->for($order)->create([
@@ -201,19 +206,44 @@ test('order exports include details and all payments without duplicating financi
         'Order Items' => 'Transparent Bags, Paper Bags',
         'Remarks' => 'Transparent Bags: Pack in bundles of 100.; Paper Bags: Confirm size before packing.',
         'Balance' => '100.00', 'Total Amount' => '175.00', 'Terms of Payment' => '30 days',
-        'Payment Status' => 'Partially paid (Overdue)',
+        'Payment Status' => 'Partially paid (Overdue)', 'Created By' => 'Order Staff Member',
+        'Due Date' => '46330', 'Paid in Full Date' => '',
     ]]);
+    expect($sheets['Orders']->evaluate('string(//s:c[@r="K8"]/@t)'))->toBe('inlineStr');
     expect($sheets['Orders']->document->textContent)->not->toContain('private-receipt-path', 'private-bucket', $this->admin->password);
 });
 
-test('overdue and payment statuses use actual balances and the reporting day', function (?string $dueDate, string $paid, string $dueStatus, string $paymentStatus, string $balance): void {
+test('order exports show the scheduled deadline and the first recorded date payments cover the order total', function (): void {
+    $this->travelTo(new DateTimeImmutable('2026-11-20 08:00:00 UTC'));
+    $order = Order::factory()->hasItems(1)->create([
+        'order_date' => '2026-11-01', 'payment_due_date' => '2026-11-10',
+    ]);
+    Payment::factory()->for($order)->count(3)->sequence(
+        ['payment_date' => '2026-11-08', 'amount' => '50.00'],
+        ['payment_date' => '2026-11-03', 'amount' => '75.00', 'payment_type' => 'full_payment'],
+        ['payment_date' => '2026-11-15', 'amount' => '10.00'],
+    )->create();
+
+    $response = $this->post('/exports/orders', ['date_from' => '2026-11-01', 'date_to' => '2026-11-01']);
+
+    $response->assertOk();
+    $orders = exportSheets($response)['Orders'];
+    expect(exportRows($orders)[0])->toMatchArray([
+        'Due Date' => '46336', 'Paid in Full Date' => '46334',
+        'Balance' => '0.00', 'Payment Status' => 'Fully paid (Settled)',
+    ]);
+    $dateStyle = $orders->evaluate('string(//s:c[@r="D8"]/@s)');
+    expect($orders->evaluate('count(//s:c[(@r="L8" or @r="M8") and @s="'.$dateStyle.'" and s:v])'))->toBe(2.0);
+});
+
+test('overdue and payment statuses use actual balances and the reporting day', function (?string $dueDate, string $paid, string $dueStatus, string $paymentStatus, string $balance, string $paidInFullDate): void {
     $this->travelTo(new DateTimeImmutable('2026-11-04 17:00:00 UTC'));
     $order = Order::factory()->hasItems(1)->create([
         'order_date' => '2026-11-01', 'payment_due_date' => $dueDate, 'due_date' => '2026-11-01',
         'terms_of_payment' => '30 days', 'target_delivery_date' => '2026-11-02',
     ]);
     if ($paid !== '0.00') {
-        Payment::factory()->for($order)->create(['amount' => $paid, 'payment_type' => 'full_payment']);
+        Payment::factory()->for($order)->create(['amount' => $paid, 'payment_type' => 'full_payment', 'payment_date' => '2026-11-05']);
     }
 
     $response = $this->post('/exports/orders', ['date_from' => '2026-11-01', 'date_to' => '2026-11-01']);
@@ -222,15 +252,17 @@ test('overdue and payment statuses use actual balances and the reporting day', f
     $sheets = exportSheets($response);
     expect(exportRows($sheets['Orders'])[0])->toMatchArray([
         'Payment Status' => $paymentStatus.' ('.$dueStatus.')', 'Balance' => $balance,
+        'Paid in Full Date' => $paidInFullDate,
     ]);
 })->with([
-    'past due unpaid' => ['2026-11-04', '0.00', 'Overdue', 'Unpaid', '125.00'],
-    'due today' => ['2026-11-05', '0.00', 'Due today', 'Unpaid', '125.00'],
-    'future due' => ['2026-11-06', '0.00', 'Not overdue', 'Unpaid', '125.00'],
-    'no payment due date' => [null, '0.00', 'No due date', 'Unpaid', '125.00'],
-    'settled past due' => ['2026-11-04', '125.00', 'Settled', 'Fully paid', '0.00'],
-    'underpaid full-payment label' => ['2026-11-04', '50.00', 'Overdue', 'Partially paid', '75.00'],
-    'legacy overpayment' => ['2026-11-04', '150.00', 'Settled', 'Fully paid', '0.00'],
+    'past due unpaid' => ['2026-11-04', '0.00', 'Overdue', 'Unpaid', '125.00', ''],
+    'due today' => ['2026-11-05', '0.00', 'Due today', 'Unpaid', '125.00', ''],
+    'future due' => ['2026-11-06', '0.00', 'Not overdue', 'Unpaid', '125.00', ''],
+    'no payment due date' => [null, '0.00', 'No due date', 'Unpaid', '125.00', ''],
+    'settled past due' => ['2026-11-04', '125.00', 'Settled', 'Fully paid', '0.00', '46331'],
+    'settled without a due date' => [null, '125.00', 'Settled', 'Fully paid', '0.00', '46331'],
+    'underpaid full-payment label' => ['2026-11-04', '50.00', 'Overdue', 'Partially paid', '75.00', ''],
+    'legacy overpayment' => ['2026-11-04', '150.00', 'Settled', 'Fully paid', '0.00', '46331'],
 ]);
 
 test('fractional item subtotals are rounded per line when exporting legacy quantities', function (): void {
@@ -255,9 +287,9 @@ test('empty date ranges keep the template headings and remove all sample data', 
     $sheets = exportSheets($response);
     expect(array_keys($sheets))->toBe([$sheetName]);
     expect(exportRows($sheets[$sheetName]))->toBe([]);
-    $columnCount = $type === 'clients' ? 7 : 10;
-    $lastColumn = $type === 'clients' ? 'G' : 'J';
-    expect($sheets[$sheetName]->evaluate('count(//s:row[@r="7"]/s:c)'))->toBe((float) $columnCount);
+    $columnCount = $type === 'clients' ? 7 : 13;
+    $lastColumn = $type === 'clients' ? 'G' : 'M';
+    expect($sheets[$sheetName]->evaluate('count(//s:row[@r="7"]/s:c[s:is/s:t[normalize-space()]])'))->toBe((float) $columnCount);
     expect($sheets[$sheetName]->evaluate('count(//s:col)'))->toBe((float) $columnCount);
     expect($sheets[$sheetName]->evaluate('string(//s:dimension/@ref)'))->toBe('A1:'.$lastColumn.'8');
     expect($sheets[$sheetName]->evaluate('count(//s:mergeCell[contains(@ref, ":'.$lastColumn.'")])'))->toBe(6.0);
@@ -315,7 +347,8 @@ test('generation failures preserve filters report the exception and remove tempo
 
 test('exports keep all rows across database batches and clean files after download', function (): void {
     $client = Customer::factory()->for($this->admin, 'creator')->create();
-    Order::factory()->for($client)->hasItems(1)->hasPayments(1)->count(205)->create(['order_date' => '2026-11-01']);
+    $creator = User::factory()->create(['name' => 'Batch Order Creator']);
+    Order::factory()->for($client)->for($creator, 'creator')->hasItems(1)->hasPayments(1)->count(205)->create(['order_date' => '2026-11-01']);
     $before = glob(sys_get_temp_dir().DIRECTORY_SEPARATOR.'oms-export-*');
     DB::enableQueryLog();
 
@@ -327,6 +360,7 @@ test('exports keep all rows across database batches and clean files after downlo
     $sheets = exportSheets($response);
     $rows = exportRows($sheets['Orders']);
     expect($rows)->toHaveCount(205);
+    expect(array_column($rows, 'Created By'))->toBe(array_fill(0, 205, $creator->name));
     expect((float) array_sum(array_column($rows, 'Total Amount')))->toBe(25625.0);
     expect((float) array_sum(array_column($rows, 'Balance')))->toBe(20500.0);
     expect(count($queries))->toBeLessThan(20);
