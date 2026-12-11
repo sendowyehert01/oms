@@ -15,9 +15,14 @@ export function initializeClientPicker(fieldset) {
     let timer;
     let request;
 
-    function stopSearch() {
+    function clearResults() {
         clearTimeout(timer);
         request?.abort();
+        results.replaceChildren();
+        results.hidden = true;
+        previous.hidden = next.hidden = retry.hidden = register.hidden = true;
+        status.hidden = true;
+        status.textContent = '';
     }
 
     function showSelection() {
@@ -47,15 +52,19 @@ export function initializeClientPicker(fieldset) {
     }
 
     function findClients(requestedPage = 1, delay = 0, focusResults = false) {
-        stopSearch();
+        clearResults();
+        const query = search.value.trim();
+        if (query === '') {
+            return;
+        }
+
         const controller = new AbortController();
         request = controller;
         page = requestedPage;
         const url = new URL(fieldset.dataset.url);
-        url.searchParams.set('search', search.value.trim());
+        url.searchParams.set('search', query);
         url.searchParams.set('page', String(page));
-        results.replaceChildren();
-        previous.hidden = next.hidden = retry.hidden = register.hidden = true;
+        status.hidden = false;
         status.textContent = 'Loading clients…';
 
         timer = setTimeout(async () => {
@@ -69,6 +78,7 @@ export function initializeClientPicker(fieldset) {
                     return;
                 }
                 results.replaceChildren(...matches.data.map(clientOption));
+                results.hidden = matches.data.length === 0;
                 previous.hidden = !matches.prev_page_url;
                 next.hidden = !matches.next_page_url;
                 register.hidden = matches.data.length > 0;
@@ -91,6 +101,13 @@ export function initializeClientPicker(fieldset) {
         }, delay);
     }
 
+    function reset() {
+        clientId.value = '';
+        search.value = '';
+        clearResults();
+        showSelection();
+    }
+
     search.addEventListener('input', () => findClients(1, 250));
     search.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' && !event.isComposing) {
@@ -109,10 +126,7 @@ export function initializeClientPicker(fieldset) {
         }, { once: true });
     });
     change.addEventListener('click', () => {
-        clientId.value = '';
-        search.value = '';
-        showSelection();
-        findClients();
+        reset();
         search.focus();
     });
 
@@ -123,11 +137,6 @@ export function initializeClientPicker(fieldset) {
                 findClients();
             }
         },
-        reset() {
-            stopSearch();
-            clientId.value = '';
-            search.value = '';
-            showSelection();
-        },
+        reset,
     };
 }

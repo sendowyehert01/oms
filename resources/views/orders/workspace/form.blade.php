@@ -32,8 +32,8 @@
                 <div data-client-choices @if ($selectedClient) hidden @endif>
                     <label for="order-client-search" class="sr-only">Find a client</label>
                     <input id="order-client-search" type="search" maxlength="255" placeholder="Search name, contact person, phone, or client ID" @error('customer_id') aria-invalid="true" aria-describedby="order-client-error" @enderror class="oms-input min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
-                    <p data-client-status role="status" class="mt-2 text-xs text-slate-600 dark:text-slate-400"></p>
-                    <ul data-client-results aria-label="Matching clients" class="mt-2 max-h-40 overflow-y-auto divide-y divide-slate-100 rounded-lg dark:divide-slate-800"></ul>
+                    <p data-client-status role="status" hidden class="mt-2 text-xs text-slate-600 dark:text-slate-400"></p>
+                    <ul data-client-results aria-label="Matching clients" hidden class="mt-2 max-h-40 overflow-y-auto divide-y divide-slate-100 rounded-lg dark:divide-slate-800"></ul>
                     <template data-client-option>
                         <li>
                             <button type="button" class="block min-h-11 w-full rounded-lg px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800">
