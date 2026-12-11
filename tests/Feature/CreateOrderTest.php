@@ -251,7 +251,7 @@ test('invalid order input returns its validation message and leaves no saved rec
     'invalid date' => ['order_date', '2026-02-30', 'The order date field must match the format Y-m-d.'],
     'missing payment terms' => ['terms_of_payment', '', 'The terms of payment field is required.'],
     'unsupported status' => ['status', 'Paid', 'The selected status is invalid.'],
-    'unknown customer' => ['customer_id', 999, 'The selected customer id is invalid.'],
+    'unknown customer' => ['customer_id', 999, 'The selected customer is no longer available. Please select another customer.'],
     'invalid submission key' => ['submission_key', 'invalid', 'The submission key field must be a valid UUID.'],
     'blank customer' => ['customer_name', '   ', 'The customer name field is required when customer id is not present.'],
 ]);

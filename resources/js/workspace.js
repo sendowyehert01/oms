@@ -25,7 +25,7 @@ themeButtons.forEach((button) => {
 });
 updateThemeButtons();
 
-const openMenus = '.account-menu[open], [data-client-actions][open]';
+const openMenus = '.account-menu[open], [data-client-actions][open], [data-order-actions][open]';
 document.addEventListener('click', (event) => {
     document.querySelectorAll(openMenus).forEach((menu) => {
         if (!menu.contains(event.target)) {

@@ -42,6 +42,6 @@
             </table>
         </div>
         <div class="mt-4">{{ $orders->links() }}</div>
-        <a href="{{ route('orders.index') }}" class="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300">View orders</a>
+        <a href="{{ route('orders.workspace.index') }}" class="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300">View orders</a>
     </section>
 </div>
