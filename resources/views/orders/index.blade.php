@@ -16,7 +16,7 @@
     <div data-orders-list data-list-url="{{ route('orders.index', ['search' => $search, 'page' => $orders->currentPage()]) }}">
         <section aria-label="Orders list" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <div class="border-b border-slate-200 p-4 sm:p-6 dark:border-slate-800">
-                <x-orders-search :search="$search" />
+                <x-table-search id="order-search" :action="route('orders.index')" label="Search orders" placeholder="Order number or customer name" :search="$search" />
             </div>
 
             <x-orders-table :orders="$orders" :search="$search" />

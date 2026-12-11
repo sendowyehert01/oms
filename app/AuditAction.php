@@ -6,6 +6,8 @@ enum AuditAction: string
 {
     case TabSwitched = 'tab_switched';
     case ClientCreated = 'client_created';
+    case ClientUpdated = 'client_updated';
+    case ClientDeleted = 'client_deleted';
     case OrderCreated = 'order_created';
     case OrderViewed = 'order_viewed';
     case ReceiptViewed = 'receipt_viewed';
@@ -30,6 +32,8 @@ enum AuditAction: string
         return match ($this) {
             self::TabSwitched => 'Switch tab',
             self::ClientCreated => 'Create client',
+            self::ClientUpdated => 'Update client',
+            self::ClientDeleted => 'Delete client',
             self::OrderCreated => 'Create order',
             self::OrderViewed => 'View order',
             self::ReceiptViewed => 'View receipt',
@@ -57,7 +61,7 @@ enum AuditAction: string
             self::TabSwitched => 'switches to',
             self::ClientCreated, self::OrderCreated, self::StaffCreated => 'creates',
             self::OrderViewed, self::ReceiptViewed => 'views',
-            self::DeliveryTargetUpdated, self::PaymentDueDateUpdated => 'updates',
+            self::ClientUpdated, self::DeliveryTargetUpdated, self::PaymentDueDateUpdated => 'updates',
             self::AvailabilityChecked => 'checks',
             self::ProductionStarted => 'starts',
             self::ReadinessConfirmed, self::DeliveryConfirmed => 'confirms',
@@ -65,7 +69,7 @@ enum AuditAction: string
             self::OrderCompleted => 'completes',
             self::OrderReopened => 'reopens',
             self::PaymentRecorded => 'records',
-            self::OrderDeleted => 'deletes',
+            self::ClientDeleted, self::OrderDeleted => 'deletes',
             self::SignedIn => 'signs in to',
             self::SignedOut => 'signs out of',
             self::PasswordChanged => 'changes',

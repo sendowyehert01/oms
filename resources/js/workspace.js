@@ -25,20 +25,23 @@ themeButtons.forEach((button) => {
 });
 updateThemeButtons();
 
-const accountMenu = document.querySelector('.account-menu');
-if (accountMenu) {
-    document.addEventListener('click', (event) => {
-        if (!accountMenu.contains(event.target)) {
-            accountMenu.open = false;
+const openMenus = '.account-menu[open], [data-client-actions][open]';
+document.addEventListener('click', (event) => {
+    document.querySelectorAll(openMenus).forEach((menu) => {
+        if (!menu.contains(event.target)) {
+            menu.open = false;
         }
     });
-    accountMenu.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') {
-            accountMenu.open = false;
-            accountMenu.querySelector('summary').focus();
+});
+document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+        const menu = event.target.closest(openMenus);
+        if (menu) {
+            menu.open = false;
+            menu.querySelector('summary').focus();
         }
-    });
-}
+    }
+});
 
 const menuButton = document.querySelector('[data-menu-toggle]');
 if (menuButton) {

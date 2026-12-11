@@ -27,4 +27,14 @@ class CustomerPolicy
     {
         return $customer->created_by === $user->id ? Response::allow() : Response::denyAsNotFound();
     }
+
+    public function update(User $user, Customer $customer): Response
+    {
+        return $this->view($user, $customer);
+    }
+
+    public function delete(User $user, Customer $customer): Response
+    {
+        return $this->view($user, $customer);
+    }
 }

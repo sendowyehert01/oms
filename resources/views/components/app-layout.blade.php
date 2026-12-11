@@ -14,6 +14,9 @@
 
         @vite('resources/css/app.css')
         @vite('resources/js/workspace.js')
+        @if (request()->routeIs('clients.index'))
+            @vite('resources/js/clients.js')
+        @endif
         @if (request()->routeIs('orders.creation.details'))
             @vite('resources/js/create-order.js')
         @endif
