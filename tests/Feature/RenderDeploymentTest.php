@@ -34,7 +34,8 @@ test('configured proxy headers generate HTTPS links behind the Render load balan
 
     $response->assertOk()
         ->assertSee('action="https://oms.example.test/orders"', false)
-        ->assertSee('href="https://oms.example.test/orders/create"', false)
+        ->assertSee('action="https://oms.example.test/orders/workspace"', false)
+        ->assertSee('href="https://oms.example.test/orders/classic"', false)
         ->assertDontSee('untrusted.example');
 });
 

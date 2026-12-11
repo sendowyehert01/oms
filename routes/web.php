@@ -10,6 +10,7 @@ use App\Http\Controllers\OrderCreationController;
 use App\Http\Controllers\OrderItemProductionController;
 use App\Http\Controllers\OrderScheduleController;
 use App\Http\Controllers\OrderStatusController;
+use App\Http\Controllers\OrderWorkspaceController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PaymentDueDateController;
 use App\Http\Controllers\PaymentReceiptController;
@@ -34,7 +35,10 @@ Route::middleware('auth')->group(function (): void {
         ->middlewareFor('destroy', 'can:delete,client');
     Route::post('/orders/{order}/schedule', OrderScheduleController::class)->whereNumber('order')->name('orders.schedule.update');
 
-    Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
+    Route::get('/orders', [OrderController::class, 'index'])->name('orders.workspace.index');
+    Route::get('/orders/clients', [OrderWorkspaceController::class, 'clients'])->can('viewAny', Customer::class)->name('orders.workspace.clients');
+    Route::post('/orders/workspace', [OrderWorkspaceController::class, 'store'])->name('orders.workspace.store');
+    Route::get('/orders/classic', [OrderController::class, 'index'])->name('orders.index');
     Route::get('/orders/create', [OrderCreationController::class, 'create'])->name('orders.create');
     Route::get('/orders/create/customer/{type}', [OrderCreationController::class, 'customer'])->whereIn('type', ['existing', 'new'])->name('orders.creation.customer');
     Route::post('/orders/create/customer', [OrderCreationController::class, 'selectCustomer'])->name('orders.creation.select-customer');

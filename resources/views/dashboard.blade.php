@@ -1,6 +1,6 @@
 <x-app-layout title="Dashboard">
     <x-page-heading title="Dashboard" eyebrow="Overview" :description="$user->isAdmin() ? 'An overview of all clients and orders.' : 'Your clients, orders created, and daily activity.'">
-        <a href="{{ route('orders.create') }}" class="inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">Create order</a>
+        <a href="{{ route('orders.workspace.index', ['create' => 1]) }}" class="inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">Create order</a>
     </x-page-heading>
 
     @if ($user)

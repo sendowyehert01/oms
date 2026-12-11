@@ -172,10 +172,10 @@ test('unavailable business tables show a retryable error instead of misleading z
 
 test('dashboard and orders navigation identify the current page and preserve a separate home route', function (): void {
     $dashboard = $this->get(route('dashboard'));
-    $orders = $this->get(route('orders.index'));
+    $orders = $this->get(route('orders.workspace.index'));
 
     $dashboard->assertOk()->assertSee('href="'.e(route('dashboard')).'"', false)
-        ->assertSee('href="'.e(route('orders.create')).'"', false);
+        ->assertSee('href="'.e(route('orders.workspace.index', ['create' => 1])).'"', false);
     $orders->assertOk()->assertSee('href="'.e(route('dashboard')).'"', false);
     expect($dashboard->getContent())->toMatch('/href="[^"]*\/dashboard"\s+aria-current="page"/');
     expect($orders->getContent())->toMatch('/href="[^"]*\/orders"\s+aria-current="page"/');

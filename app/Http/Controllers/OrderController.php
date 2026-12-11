@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreOrderRequest;
+use App\Models\Customer;
 use App\Models\Order;
 use App\OrderDrafts;
 use App\OrderEntries;
@@ -38,18 +39,25 @@ class OrderController extends Controller
         $perPage = 10;
         $lastPage = max(1, (int) ceil($matchingOrders->count() / $perPage));
         $currentPage = min(LengthAwarePaginator::resolveCurrentPage(), $lastPage);
+        $listRoute = $this->listRoute($request);
 
         $orders = new LengthAwarePaginator(
             $matchingOrders->forPage($currentPage, $perPage)->values(),
             $matchingOrders->count(),
             $perPage,
             $currentPage,
-            ['path' => route('orders.index')],
+            ['path' => route($listRoute)],
         );
 
         $orders->appends(['search' => $search]);
 
-        $view = view('orders.index', compact('orders', 'search'));
+        $view = view($listRoute, compact('orders', 'search'));
+
+        if ($listRoute === 'orders.workspace.index') {
+            $customerId = $request->boolean('create') ? filter_var($request->old('customer_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : null;
+            $view->with('selectedClient', $customerId ? Customer::query()->visibleTo($request->user())
+                ->find($customerId, ['id', 'company_name', 'contact_person', 'contact_number']) : null);
+        }
 
         return $request->hasHeader('X-Orders-Fragment') ? $view->fragment('orders-list') : $view;
     }
@@ -86,7 +94,7 @@ class OrderController extends Controller
         $search = is_string($search) ? trim($search) : '';
         $page = filter_var($request->query('page', 1), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
         $listQuery = ['search' => $search, 'page' => $page];
-        $returnToOrdersUrl = route('orders.index', $listQuery);
+        $returnToOrdersUrl = route($this->listRoute($request), $listQuery);
         $orderId = filter_var($order, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 
         try {
@@ -115,7 +123,7 @@ class OrderController extends Controller
                 'title' => 'Unable to load order',
                 'message' => 'Order details could not be loaded. Please try again.',
                 'returnToOrdersUrl' => $returnToOrdersUrl,
-                'retryUrl' => route('orders.show', ['order' => $order] + $listQuery),
+                'retryUrl' => route('orders.show', ['order' => $order] + $listQuery + $request->only('from')),
             ], 503);
         }
 
@@ -145,7 +153,7 @@ class OrderController extends Controller
         $search = $request->query('search', '');
         $search = is_string($search) ? trim($search) : '';
         $page = filter_var($request->query('page', 1), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
-        $listUrl = route('orders.index', ['search' => $search, 'page' => $page]);
+        $listUrl = route($this->listRoute($request), ['search' => $search, 'page' => $page]);
         $orderId = filter_var($order, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 
         try {
@@ -180,6 +188,13 @@ class OrderController extends Controller
         }
 
         return response()->json(['message' => $message, 'html' => $html, 'redirect_url' => $listUrl]);
+    }
+
+    private function listRoute(Request $request): string
+    {
+        return $request->routeIs('orders.workspace.index') || ($request->routeIs('orders.show', 'orders.destroy') && $request->query('from') === 'workspace')
+            ? 'orders.workspace.index'
+            : 'orders.index';
     }
 
     private function deletionError(Request $request, string $listUrl, string $message, int $status): JsonResponse|RedirectResponse

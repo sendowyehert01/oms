@@ -31,6 +31,7 @@ if (dialog && typeof dialog.showModal === 'function') {
         }
 
         selectedButton = button;
+        button.closest('[data-order-actions]')?.removeAttribute('open');
         dialog.querySelector('[data-delete-message]').textContent = `Are you sure you want to delete Order ${button.dataset.orderNumber}? This action cannot be undone.`;
         dialogError.hidden = true;
         successNotice.hidden = true;
@@ -45,8 +46,11 @@ if (dialog && typeof dialog.showModal === 'function') {
     });
 
     dialog.addEventListener('close', () => {
-        if (selectedButton?.isConnected) {
-            selectedButton.focus();
+        if (selectedButton) {
+            const trigger = selectedButton.isConnected
+                ? selectedButton.closest('[data-order-actions]')?.querySelector('summary') ?? selectedButton
+                : document.querySelector('[data-order-actions] > summary, [data-view-order]') ?? document.getElementById('order-search');
+            trigger?.focus();
         }
         selectedButton = null;
     });
@@ -91,7 +95,6 @@ if (dialog && typeof dialog.showModal === 'function') {
             dialog.close();
             successNotice.textContent = result.message;
             successNotice.hidden = false;
-            (document.querySelector('[data-delete-order], [data-view-order]') || document.getElementById('order-search'))?.focus();
         } catch (error) {
             if (deletionResult) {
                 window.location.assign(deletionResult.redirect_url || document.querySelector('[data-orders-list]').dataset.listUrl);
