@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BalanceController;
+use App\Http\Controllers\ClientController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataExportController;
 use App\Http\Controllers\OrderController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\PaymentDueDateController;
 use App\Http\Controllers\PaymentReceiptController;
 use App\Http\Controllers\ProductionBoardController;
 use App\Http\Controllers\StaffController;
+use App\Models\Customer;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/login', '/')->name('home');
@@ -25,6 +27,11 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/staff', [StaffController::class, 'store'])->middleware('can:manage-staff')->name('staff.store');
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/production', ProductionBoardController::class)->name('production.index');
+    Route::resource('clients', ClientController::class)->only(['index', 'store', 'update', 'destroy'])->whereNumber('client')
+        ->middlewareFor('index', 'can:viewAny,'.Customer::class)
+        ->middlewareFor('store', 'can:create,'.Customer::class)
+        ->middlewareFor('update', 'can:update,client')
+        ->middlewareFor('destroy', 'can:delete,client');
     Route::post('/orders/{order}/schedule', OrderScheduleController::class)->whereNumber('order')->name('orders.schedule.update');
 
     Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');

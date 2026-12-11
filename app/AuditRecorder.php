@@ -13,7 +13,17 @@ class AuditRecorder
 {
     public function clientCreated(User $actor, Customer $client): AuditLog
     {
-        return $this->record($actor, AuditAction::ClientCreated, 'a client "'.$client->company_name.'"', 'client', $client->id, $client->company_name);
+        return $this->recordClient($actor, AuditAction::ClientCreated, $client);
+    }
+
+    public function clientUpdated(User $actor, Customer $client): AuditLog
+    {
+        return $this->recordClient($actor, AuditAction::ClientUpdated, $client);
+    }
+
+    public function clientDeleted(User $actor, Customer $client): AuditLog
+    {
+        return $this->recordClient($actor, AuditAction::ClientDeleted, $client);
     }
 
     public function orderCreated(User $actor, Order $order): AuditLog
@@ -104,6 +114,11 @@ class AuditRecorder
         };
 
         return $this->record($actor, $action, $details, $item === null ? 'order' : 'order_item', $item?->id ?? $order->id, $item?->product_name ?? $number, $order);
+    }
+
+    private function recordClient(User $actor, AuditAction $action, Customer $client): AuditLog
+    {
+        return $this->record($actor, $action, 'a client "'.$client->company_name.'"', 'client', $client->id, $client->company_name);
     }
 
     private function recordOrder(User $actor, AuditAction $action, Order $order): AuditLog

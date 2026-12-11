@@ -15,6 +15,7 @@ class RecordPageActivity
     private const array TABS = [
         'dashboard' => 'Dashboard',
         'production.index' => 'Production',
+        'clients.index' => 'Clients',
         'orders.index' => 'Orders',
         'orders.create' => 'Orders',
         'orders.creation.customer' => 'Orders',

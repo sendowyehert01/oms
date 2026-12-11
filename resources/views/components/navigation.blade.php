@@ -25,7 +25,7 @@
             </details>
         </div>
     </header>
-    <aside id="workspace-navigation" class="workspace-navigation">
+    <aside id="workspace-navigation" class="workspace-navigation lg:overflow-y-auto">
         <a href="{{ route('dashboard') }}" aria-label="OMS dashboard"><x-brand-logo /></a>
         <p class="navigation-caption">Workspace</p>
         <nav aria-label="Main navigation">
@@ -36,6 +36,10 @@
             <a href="{{ route('production.index') }}" @if (request()->routeIs('production.*')) aria-current="page" @endif class="workspace-link">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 4h18v16H3zM9 4v16m6-16v16" /></svg>
                 Production
+            </a>
+            <a href="{{ route('clients.index') }}" @if (request()->routeIs('clients.*')) aria-current="page" @endif class="workspace-link">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2" /><circle cx="12" cy="9" r="2.5" /><path d="M7.5 17a4.5 4.5 0 0 1 9 0M2 7h3m-3 5h3m-3 5h3" stroke-linecap="round" /></svg>
+                Clients
             </a>
             <a href="{{ route('orders.index') }}" @if (request()->routeIs('orders.*')) aria-current="page" @endif class="workspace-link">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m3 7 9-4 9 4v10l-9 4-9-4V7Zm0 0 9 4 9-4m-9 4v10" stroke-linejoin="round" /></svg>
