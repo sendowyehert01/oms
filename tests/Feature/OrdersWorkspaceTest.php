@@ -120,6 +120,26 @@ test('the workspace shows the requested columns, scoped row actions, and one inl
     expect($form)->toBeInstanceOf(DOMElement::class);
     expect(strtolower($form->getAttribute('method')))->toBe('post');
     expect(Request::create($form->getAttribute('action'))->getPathInfo())->toBe('/orders/workspace');
+
+    foreach ([
+        'Create order' => ['Client', 'Order information', 'Order items'],
+        'Item fields' => ['Details', 'Specifications', 'Finishing'],
+    ] as $tabListLabel => $tabLabels) {
+        $tabs = $xpath->query('.//*[@role="tablist" and @aria-label="'.$tabListLabel.'" and not(ancestor::template)]/*[@role="tab"]', $form);
+        expect(array_map(fn (DOMElement $tab): string => trim($tab->textContent), iterator_to_array($tabs)))->toBe($tabLabels);
+
+        foreach ($tabs as $index => $tab) {
+            $panel = $xpath->query('.//*[@role="tabpanel" and @id="'.$tab->getAttribute('aria-controls').'"]', $form)->item(0);
+            expect($panel)->toBeInstanceOf(DOMElement::class);
+            expect($panel->getAttribute('aria-labelledby'))->toBe($tab->getAttribute('id'));
+            expect($tab->getAttribute('aria-selected'))->toBe($index === 0 ? 'true' : 'false');
+            expect($tab->getAttribute('tabindex'))->toBe($index === 0 ? '0' : '-1');
+            expect($panel->hasAttribute('hidden'))->toBe($index !== 0);
+        }
+    }
+
+    expect($xpath->query('.//*[@data-client-status and @role="status" and @hidden] | .//*[@data-client-results and @hidden]', $form)->length)->toBe(2);
+
     $information = $xpath->query('.//section[h3[normalize-space(.)="Order information"]]', $form)->item(0);
     expect($information)->toBeInstanceOf(DOMElement::class);
     expect($xpath->query('.//select[@name="terms_of_payment"]', $information)->length)->toBe(1);

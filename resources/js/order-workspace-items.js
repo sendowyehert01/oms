@@ -26,10 +26,6 @@ function updateItem(row) {
         ? (hundredths(quantity.value) * hundredths(price.value) + 50n) / 100n : 0n;
 
     row.dataset.subtotalCents = String(subtotal);
-    row.querySelector('[data-subtotal]').value = formatAmount(subtotal);
-    row.querySelector('[data-item-name]').textContent = row.querySelector('[id$="-name"]').value.trim() || 'Order item';
-    row.querySelector('[data-item-measurement]').textContent = (quantity.value || '0') + ' ' + unit;
-    row.querySelector('[data-item-amount]').textContent = '₱' + formatAmount(subtotal);
 
     for (const choice of row.querySelectorAll('[data-item-choice]')) {
         const other = choice.querySelector('[data-choice-other]');
@@ -45,9 +41,26 @@ export function initializeOrderItems(form) {
     const items = form.querySelector('[data-workspace-items]');
     const template = form.querySelector('[data-workspace-item-template]');
     const addButton = form.querySelector('[data-add-item]');
+    const removeButton = form.querySelector('[data-remove-item]');
+    const picker = form.querySelector('[data-item-picker]');
     const empty = form.querySelector('[data-no-items]');
     const total = form.querySelector('[data-order-total]');
+    const subtotal = form.querySelector('[data-subtotal]');
     let nextIndex = 0;
+
+    function itemLabel(row, position) {
+        const name = row.querySelector('[data-item-name]').value.trim();
+        return name ? `Item ${position + 1} · ${name}` : `Item ${position + 1}`;
+    }
+
+    function showItem(row) {
+        const rows = Array.from(items.children);
+        for (const item of rows) {
+            item.hidden = item !== row;
+        }
+        picker.selectedIndex = rows.indexOf(row);
+        subtotal.value = formatAmount(BigInt(row?.dataset.subtotalCents ?? 0));
+    }
 
     function updateTotal() {
         let cents = 0n;
@@ -55,8 +68,16 @@ export function initializeOrderItems(form) {
             cents += BigInt(row.dataset.subtotalCents);
         }
         total.value = formatAmount(cents);
-        empty.hidden = items.childElementCount > 0;
-        addButton.disabled = items.childElementCount >= 100;
+    }
+
+    function refreshItems(activeRow) {
+        const rows = Array.from(items.children);
+        picker.replaceChildren(...rows.map((row, index) => new Option(itemLabel(row, index), row.dataset.itemIndex)));
+        empty.hidden = rows.length > 0;
+        picker.disabled = removeButton.disabled = rows.length === 0;
+        addButton.disabled = rows.length >= 100;
+        showItem(activeRow);
+        updateTotal();
     }
 
     function addItem(focus) {
@@ -65,26 +86,31 @@ export function initializeOrderItems(form) {
         }
         items.insertAdjacentHTML('beforeend', template.innerHTML.replaceAll('__INDEX__', String(nextIndex++)));
         const row = items.lastElementChild;
-        row.open = true;
         updateItem(row);
-        updateTotal();
+        refreshItems(row);
         if (focus) {
-            row.querySelector('[id$="-name"]').focus();
+            row.querySelector('[data-item-name]').focus();
         }
     }
 
     addButton.addEventListener('click', () => addItem(true));
-    items.addEventListener('input', (event) => {
-        updateItem(event.target.closest('[data-workspace-item]'));
-        updateTotal();
+    picker.addEventListener('change', () => showItem(items.children[picker.selectedIndex]));
+    removeButton.addEventListener('click', () => {
+        const row = items.children[picker.selectedIndex];
+        const nextRow = row.nextElementSibling ?? row.previousElementSibling;
+        row.remove();
+        refreshItems(nextRow);
+        (nextRow ? picker : addButton).focus();
     });
-    items.addEventListener('click', (event) => {
-        const remove = event.target.closest('[data-remove-item]');
-        if (remove) {
-            remove.closest('[data-workspace-item]').remove();
-            updateTotal();
-            addButton.focus();
+    items.addEventListener('input', (event) => {
+        const row = event.target.closest('[data-workspace-item]');
+        updateItem(row);
+        if (event.target.matches('[data-item-name]')) {
+            const position = Array.from(items.children).indexOf(row);
+            picker.options[position].text = itemLabel(row, position);
         }
+        subtotal.value = formatAmount(BigInt(items.children[picker.selectedIndex].dataset.subtotalCents));
+        updateTotal();
     });
     form.addEventListener('formdata', ({ formData }) => {
         // Send all 100 items within PHP's input-variable limit, including their specifications.
@@ -106,9 +132,10 @@ export function initializeOrderItems(form) {
     for (const row of items.children) {
         updateItem(row);
     }
-    updateTotal();
+    refreshItems(items.firstElementChild);
 
     return {
+        showItem,
         reset() {
             items.replaceChildren();
             nextIndex = 0;

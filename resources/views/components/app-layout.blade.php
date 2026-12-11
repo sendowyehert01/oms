@@ -4,7 +4,7 @@
 <html lang="en" data-theme="light">
     <head>
         <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0{{ request()->routeIs('orders.workspace.index') ? ', interactive-widget=resizes-content' : '' }}">
         <title>{{ $title }} · OMS</title>
         <meta name="theme-color" content="#a70403">
         <link rel="icon" href="{{ asset('oms-logo.png') }}" type="image/png">
