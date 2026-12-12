@@ -31,6 +31,7 @@ class StorePaymentRequest extends FormRequest
     {
         return [
             'submission_key' => ['required', 'uuid'],
+            'expected_balance_in_cents' => ['sometimes', 'required', 'integer', 'min:0'],
             'amount' => ['bail', 'required', 'numeric', 'min:0.01', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
             'payment_date' => ['required', 'date_format:Y-m-d'],
             'payment_type' => ['required', 'string', Rule::in(array_keys(Payment::TYPES))],

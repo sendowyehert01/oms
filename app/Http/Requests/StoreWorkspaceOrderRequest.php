@@ -32,7 +32,7 @@ class StoreWorkspaceOrderRequest extends StoreOrderRequest
 
     protected function getRedirectUrl(): string
     {
-        return route('orders.workspace.index', ['create' => 1] + $this->only('search', 'page'));
+        return route('orders.workspace.index', ['create' => 1] + $this->only('search', 'page', 'payment'));
     }
 
     /** @return array<string, array<mixed>|NestedRules> */

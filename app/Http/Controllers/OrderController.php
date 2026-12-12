@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreOrderRequest;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\User;
 use App\OrderDrafts;
 use App\OrderEntries;
 use App\PaymentEntries;
@@ -25,11 +26,30 @@ class OrderController extends Controller
 {
     public function index(Request $request, OrderEntries $orderEntries): View|string
     {
-        $search = $request->query('search', '');
-        $search = is_string($search) ? trim($search) : '';
+        $query = $this->listQuery($request);
+        $search = $query['search'];
+        $paymentFilter = isset($query['payment']) ? ['payment' => $query['payment']] : [];
+        $listRoute = $this->listRoute($request);
+        $orders = $listRoute === 'orders.workspace.index'
+            ? $orderEntries->workspacePage($request->user(), $search, $paymentFilter !== [])
+            : $this->classicPage($orderEntries, $request->user(), $search);
+        $orders->withPath(route($listRoute))->appends(['search' => $search] + $paymentFilter);
+        $view = view($listRoute, compact('orders', 'search', 'paymentFilter'));
+
+        if ($listRoute === 'orders.workspace.index') {
+            $customerId = $request->boolean('create') ? filter_var($request->old('customer_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : null;
+            $view->with('selectedClient', $customerId ? Customer::query()->visibleTo($request->user())
+                ->find($customerId, ['id', 'company_name', 'contact_person', 'contact_number']) : null);
+        }
+
+        return $request->hasHeader('X-Orders-Fragment') ? $view->fragment('orders-list') : $view;
+    }
+
+    private function classicPage(OrderEntries $orderEntries, User $user, string $search): LengthAwarePaginator
+    {
         $searchTerm = mb_strtolower($search);
 
-        $matchingOrders = $orderEntries->all($request->user())
+        $matchingOrders = $orderEntries->all($user)
             ->filter(fn (array $order): bool => $search === ''
                 || str_contains(mb_strtolower($order['number']), $searchTerm)
                 || str_contains((string) $order['id'], $searchTerm)
@@ -39,27 +59,13 @@ class OrderController extends Controller
         $perPage = 10;
         $lastPage = max(1, (int) ceil($matchingOrders->count() / $perPage));
         $currentPage = min(LengthAwarePaginator::resolveCurrentPage(), $lastPage);
-        $listRoute = $this->listRoute($request);
 
-        $orders = new LengthAwarePaginator(
+        return new LengthAwarePaginator(
             $matchingOrders->forPage($currentPage, $perPage)->values(),
             $matchingOrders->count(),
             $perPage,
             $currentPage,
-            ['path' => route($listRoute)],
         );
-
-        $orders->appends(['search' => $search]);
-
-        $view = view($listRoute, compact('orders', 'search'));
-
-        if ($listRoute === 'orders.workspace.index') {
-            $customerId = $request->boolean('create') ? filter_var($request->old('customer_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : null;
-            $view->with('selectedClient', $customerId ? Customer::query()->visibleTo($request->user())
-                ->find($customerId, ['id', 'company_name', 'contact_person', 'contact_number']) : null);
-        }
-
-        return $request->hasHeader('X-Orders-Fragment') ? $view->fragment('orders-list') : $view;
     }
 
     public function store(StoreOrderRequest $request, OrderEntries $orderEntries, OrderDrafts $drafts): RedirectResponse
@@ -90,10 +96,7 @@ class OrderController extends Controller
 
     public function show(Request $request, string $order, OrderEntries $orderEntries, PaymentEntries $paymentEntries): View|Response
     {
-        $search = $request->query('search', '');
-        $search = is_string($search) ? trim($search) : '';
-        $page = filter_var($request->query('page', 1), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
-        $listQuery = ['search' => $search, 'page' => $page];
+        $listQuery = $this->listQuery($request);
         $returnToOrdersUrl = route($this->listRoute($request), $listQuery);
         $orderId = filter_var($order, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 
@@ -150,10 +153,7 @@ class OrderController extends Controller
             'confirmed.accepted' => 'Confirm the order deletion before proceeding.',
         ]);
 
-        $search = $request->query('search', '');
-        $search = is_string($search) ? trim($search) : '';
-        $page = filter_var($request->query('page', 1), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
-        $listUrl = route($this->listRoute($request), ['search' => $search, 'page' => $page]);
+        $listUrl = route($this->listRoute($request), $this->listQuery($request));
         $orderId = filter_var($order, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 
         try {
@@ -195,6 +195,21 @@ class OrderController extends Controller
         return $request->routeIs('orders.workspace.index') || ($request->routeIs('orders.show', 'orders.destroy') && $request->query('from') === 'workspace')
             ? 'orders.workspace.index'
             : 'orders.index';
+    }
+
+    /** @return array{search: string, page: int, payment?: string} */
+    private function listQuery(Request $request): array
+    {
+        $search = $request->query('search', '');
+        $query = [
+            'search' => is_string($search) ? trim($search) : '',
+            'page' => filter_var($request->query('page', 1), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1,
+        ];
+        if ($this->listRoute($request) === 'orders.workspace.index' && $request->query('payment') === 'balance_due') {
+            $query['payment'] = 'balance_due';
+        }
+
+        return $query;
     }
 
     private function deletionError(Request $request, string $listUrl, string $message, int $status): JsonResponse|RedirectResponse

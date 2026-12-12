@@ -16,32 +16,44 @@ class PaymentEntries
 {
     public function __construct(private readonly PaymentReceiptStorage $receiptStorage, private readonly AuditRecorder $audit) {}
 
+    public static function status(int $totalInCents, int $paidInCents): string
+    {
+        return $paidInCents >= $totalInCents ? 'Fully paid' : ($paidInCents > 0 ? 'Partially paid' : 'Unpaid');
+    }
+
     /**
-     * @return array{total_amount_in_cents: int, total_paid_in_cents: int, balance_in_cents: int, status: string, payments: array<int, array{id: int, date: string, amount_in_cents: int, type: string, receipt_name: ?string, receipt_url: ?string}>}
+     * @return array{total_amount_in_cents: int, total_paid_in_cents: int, balance_in_cents: int, status: string, payments: list<array{id: int, date: string, amount_in_cents: int, balance_after_in_cents: int, type: string, receipt_name: ?string, receipt_url: ?string}>}
      */
     public function summary(Order $order): array
     {
         $order->loadMissing(['items', 'payments']);
         $totalInCents = $order->items->sum(fn (OrderItem $item): int => $item->subtotalInCents());
-        $paidInCents = $order->payments->sum(fn (Payment $payment): int => MoneyAmount::inCents($payment->amount));
+        $paidInCents = 0;
+        $payments = [];
+        foreach ($order->payments->sortBy([['payment_date', 'asc'], ['id', 'asc']]) as $payment) {
+            $amountInCents = MoneyAmount::inCents($payment->amount);
+            $paidInCents += $amountInCents;
+            $payments[] = [
+                'id' => $payment->id,
+                'date' => $payment->payment_date->toDateString(),
+                'amount_in_cents' => $amountInCents,
+                'balance_after_in_cents' => max(0, $totalInCents - $paidInCents),
+                'type' => Payment::TYPES[$payment->payment_type] ?? $payment->payment_type,
+                'receipt_name' => $payment->receipt_name,
+                'receipt_url' => $payment->receipt_path === null ? null : route('orders.payments.receipt', ['order' => $order, 'payment' => $payment]),
+            ];
+        }
 
         return [
             'total_amount_in_cents' => $totalInCents,
             'total_paid_in_cents' => $paidInCents,
             'balance_in_cents' => max(0, $totalInCents - $paidInCents),
-            'status' => $paidInCents >= $totalInCents ? 'Fully paid' : ($paidInCents > 0 ? 'Partially paid' : 'Unpaid'),
-            'payments' => $order->payments->sortBy('payment_date')->values()->map(fn (Payment $payment): array => [
-                'id' => $payment->id,
-                'date' => $payment->payment_date->toDateString(),
-                'amount_in_cents' => MoneyAmount::inCents($payment->amount),
-                'type' => Payment::TYPES[$payment->payment_type] ?? $payment->payment_type,
-                'receipt_name' => $payment->receipt_name,
-                'receipt_url' => $payment->receipt_path === null ? null : route('orders.payments.receipt', ['order' => $order, 'payment' => $payment]),
-            ])->all(),
+            'status' => self::status($totalInCents, $paidInCents),
+            'payments' => $payments,
         ];
     }
 
-    /** @param array{submission_key: string, amount: string|int|float, payment_date: string, payment_type: string, receipt?: ?UploadedFile} $data */
+    /** @param array{submission_key: string, amount: string|int|float, payment_date: string, payment_type: string, expected_balance_in_cents?: int|string, receipt?: ?UploadedFile} $data */
     public function create(int $orderId, array $data, ?User $actor = null): Payment
     {
         $receipt = $data['receipt'] ?? null;
@@ -72,6 +84,10 @@ class PaymentEntries
 
                 $summary = $this->summary($order);
                 $balanceInCents = $summary['balance_in_cents'];
+
+                if (isset($data['expected_balance_in_cents']) && (int) $data['expected_balance_in_cents'] !== $balanceInCents) {
+                    throw ValidationException::withMessages(['expected_balance_in_cents' => 'The balance changed. Review the updated balance before recording this payment.']);
+                }
 
                 if ($balanceInCents === 0) {
                     throw ValidationException::withMessages(['amount' => 'This order has no remaining balance.']);

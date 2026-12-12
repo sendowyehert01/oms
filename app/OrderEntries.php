@@ -6,17 +6,88 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
+use Pdo\Sqlite;
 
 class OrderEntries
 {
     public const array STATUSES = [OrderStatus::Pending->value, OrderStatus::InProduction->value, OrderStatus::ReadyForDelivery->value, OrderStatus::Delivered->value, OrderStatus::Completed->value];
 
-    public function __construct(private readonly AuditRecorder $audit) {}
+    public function __construct(private readonly AuditRecorder $audit, private readonly OutstandingBalances $balances) {}
+
+    /** @return LengthAwarePaginator<int, array{id: int, number: string, customer_name: string, order_date: string, status: string, total_amount_in_cents: int, balance_in_cents: int, payment_status: string, can_record_payment: bool}> */
+    public function workspacePage(User $user, string $search, bool $balanceDue): LengthAwarePaginator
+    {
+        $gate = Gate::forUser($user);
+        $gate->authorize('viewAny', Order::class);
+        $perPage = 10;
+        if (! Schema::hasTable('orders')) {
+            return new LengthAwarePaginator([], 0, $perPage, 1);
+        }
+
+        $orders = $this->balances->ordersWithBalances($user);
+        if ($balanceDue) {
+            $orders->where('balance_in_cents', '>', 0);
+        }
+        if ($search !== '') {
+            $this->searchWorkspaceOrders($orders, $search);
+        }
+
+        $count = $orders->count();
+        $page = min(LengthAwarePaginator::resolveCurrentPage(), max(1, (int) ceil($count / $perPage)));
+
+        return $orders->with('customer:id,company_name,created_by')->orderByDesc('id')
+            ->paginate($perPage, page: $page, total: $count)
+            ->through(fn (Order $order): array => [
+                'id' => $order->id,
+                'number' => $this->number($order->id, $order->order_date->toDateString()),
+                'customer_name' => $order->customer->company_name,
+                'order_date' => $order->order_date->toDateString(),
+                'status' => $order->status,
+                'total_amount_in_cents' => $order->total_amount_in_cents,
+                'balance_in_cents' => $order->balance_in_cents,
+                'payment_status' => PaymentEntries::status($order->total_amount_in_cents, $order->total_paid_in_cents),
+                'can_record_payment' => $order->balance_in_cents > 0 && $gate->allows('recordPayment', $order),
+            ]);
+    }
+
+    /** @param Builder<Order> $orders */
+    private function searchWorkspaceOrders(Builder $orders, string $search): void
+    {
+        $connection = $orders->getConnection();
+        $driver = $connection->getDriverName();
+        $number = match ($driver) {
+            'sqlite' => "printf('ord-%s-%04d', substr(order_date, 1, 4), orders.id)",
+            'pgsql' => "concat('ord-', extract(year from order_date), '-', lpad(orders.id::text, greatest(4, length(orders.id::text)), '0'))",
+            'sqlsrv' => "concat('ord-', year(order_date), '-', format(orders.id, '0000'))",
+            default => "concat('ord-', year(order_date), '-', lpad(orders.id, greatest(4, char_length(orders.id)), '0'))",
+        };
+        $customerName = 'LOWER(company_name)';
+        if ($driver === 'sqlite') {
+            $pdo = $connection->getReadPdo();
+            if ($pdo instanceof Sqlite) {
+                $pdo->createFunction('oms_lower', mb_strtolower(...), 1);
+            } else {
+                $pdo->sqliteCreateFunction('oms_lower', mb_strtolower(...), 1);
+            }
+            $customerName = 'oms_lower(company_name)';
+        }
+        $escaped = ['!' => '!!', '%' => '!%', '_' => '!_'];
+        if ($driver === 'sqlsrv') {
+            $escaped['['] = '![';
+        }
+        $pattern = '%'.strtr(mb_strtolower($search), $escaped).'%';
+        $orders->where(function (Builder $matches) use ($number, $customerName, $pattern): void {
+            $matches->whereRaw($number." LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereHas('customer', fn (Builder $customer): Builder => $customer->whereRaw($customerName." LIKE ? ESCAPE '!'", [$pattern]));
+        });
+    }
 
     /**
      * @return Collection<int, array{id: int, number: string, customer_name: string, order_date: string, status: string, total_amount_in_cents: int}>

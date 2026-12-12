@@ -1,3 +1,5 @@
+import './order-payment-dialog.js';
+import { activateTab, initializeFormTabs } from './form-tabs.js';
 import { initializeClientPicker } from './order-client-picker.js';
 import { initializeOrderItems } from './order-workspace-items.js';
 
@@ -7,16 +9,6 @@ const form = dialog.querySelector('form');
 const picker = initializeClientPicker(form.querySelector('[data-order-client]'));
 const items = initializeOrderItems(form);
 let submitted = false;
-
-function activateTab(tab) {
-    for (const sibling of tab.parentElement.querySelectorAll('[role="tab"]')) {
-        const active = sibling === tab;
-        sibling.setAttribute('aria-selected', String(active));
-        sibling.tabIndex = active ? 0 : -1;
-        document.getElementById(sibling.getAttribute('aria-controls')).hidden = !active;
-    }
-    form.querySelector('[data-order-panels]').scrollTop = 0;
-}
 
 function revealField(field) {
     const row = field.closest('[data-workspace-item]');
@@ -51,31 +43,7 @@ function openOrder() {
     revealField(field);
 }
 
-form.addEventListener('click', (event) => {
-    const tab = event.target.closest('[role="tab"]');
-    if (tab) {
-        activateTab(tab);
-    }
-});
-form.addEventListener('keydown', (event) => {
-    const tab = event.target.closest('[role="tab"]');
-    if (!tab || event.altKey || event.ctrlKey || event.metaKey) {
-        return;
-    }
-    const tabs = Array.from(tab.parentElement.querySelectorAll('[role="tab"]'));
-    const position = tabs.indexOf(tab);
-    const next = {
-        ArrowLeft: (position + tabs.length - 1) % tabs.length,
-        ArrowRight: (position + 1) % tabs.length,
-        Home: 0,
-        End: tabs.length - 1,
-    }[event.key];
-    if (next !== undefined) {
-        event.preventDefault();
-        activateTab(tabs[next]);
-        tabs[next].focus();
-    }
-});
+initializeFormTabs(form);
 
 form.noValidate = true;
 form.addEventListener('submit', (event) => {

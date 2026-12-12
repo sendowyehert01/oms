@@ -44,7 +44,7 @@ class OrderWorkspaceController extends Controller
 
     public function store(StoreWorkspaceOrderRequest $request, OrderEntries $orderEntries): RedirectResponse
     {
-        $listQuery = $request->only('search', 'page');
+        $listQuery = $request->only('search', 'page', 'payment');
 
         try {
             $orderId = $orderEntries->create($request->validated(), $request->user());
