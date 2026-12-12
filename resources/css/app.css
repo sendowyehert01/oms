@@ -36,7 +36,7 @@
     html { color-scheme: light; }
     html[data-theme='dark'] { color-scheme: dark; }
     body { min-width: 320px; }
-    body[data-checklist-dialog-open], body[data-item-dialog-open], body:has(#client-form-dialog[open], #create-order-dialog[open]) { overflow: hidden; }
+    body[data-checklist-dialog-open], body[data-item-dialog-open], body:has(#client-form-dialog[open], #create-order-dialog[open], #record-payment-dialog[open]) { overflow: hidden; }
     button:not(:disabled), summary { cursor: pointer; }
     button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
     :focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 4px; }
@@ -193,6 +193,24 @@
     .order-entry-grid label { margin-bottom: .25rem; font-size: .8125rem; line-height: 1.125rem; }
     .order-entry-grid .oms-input { min-width: 0; height: 2.5rem; min-height: 2.5rem; }
     .order-entry-grid textarea.oms-input { height: 3.25rem; padding-block: .375rem; resize: none; }
+    .payment-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .75rem; }
+    .payment-dialog:has(#record-panel-transactions:not([hidden])) :is([data-record-payment], .payment-readonly-footer) { display: none; }
+    .payment-fields > :last-child { grid-column: 1 / -1; }
+    .payment-panels label { margin-bottom: .25rem; font-size: .8125rem; }
+    .payment-panels .oms-input { height: 2.5rem; min-height: 2.5rem; min-width: 0; }
+    .payment-panels [role='tabpanel'] > p { margin-top: .5rem; font-size: .8125rem; line-height: 1.125rem; }
+    @media (min-width: 520px) {
+        .payment-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .payment-fields > :last-child { grid-column: auto; }
+    }
+    @media (min-width: 520px) and (max-height: 420px) {
+        .payment-context { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); column-gap: .75rem; padding-block: .25rem; }
+        .payment-context > p { grid-column: 1; }
+        .payment-context dl { grid-column: 2; grid-row: 1 / span 2; align-self: center; margin-top: 0; }
+        .payment-dialog > header { padding-block: 0; }
+        .payment-dialog .icon-button { width: 2.25rem; height: 2.25rem; }
+        .payment-panels { padding-block: .5rem; }
+    }
     @media (pointer: coarse) {
         .order-entry-dialog :is(input, select, textarea) { font-size: 1rem; }
     }

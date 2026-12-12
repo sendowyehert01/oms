@@ -21,6 +21,7 @@ class RecordPageActivity
         'orders.create' => 'Orders',
         'orders.creation.customer' => 'Orders',
         'orders.creation.details' => 'Orders',
+        'orders.payments.index' => 'Orders',
         'orders.payments.create' => 'Orders',
         'orders.show' => 'Orders',
         'balances.index' => 'Balances',

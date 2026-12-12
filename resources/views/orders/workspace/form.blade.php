@@ -1,5 +1,5 @@
 @php
-    $listQuery = request()->only('search', 'page');
+    $listQuery = request()->only('search', 'page', 'payment');
     $restore = request()->boolean('create') && $errors->any();
     $orderInput = $restore ? session()->getOldInput() : [];
     $key = $orderInput['submission_key'] ?? null;

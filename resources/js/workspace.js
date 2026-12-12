@@ -125,19 +125,3 @@ window.addEventListener('pageshow', () => {
     });
     pendingButtons.clear();
 });
-
-const receipt = document.querySelector('input[name="receipt"]');
-const receiptFeedback = document.querySelector('[data-receipt-feedback]');
-if (receipt && receiptFeedback) {
-    receipt.addEventListener('change', () => {
-        const file = receipt.files?.[0];
-        receiptFeedback.hidden = !file;
-        if (file) {
-            const size = (file.size / 1024 / 1024).toFixed(2);
-            receiptFeedback.textContent = file.size > 5 * 1024 * 1024
-                ? `${file.name} is ${size} MB. Choose a file no larger than 5 MB.`
-                : `Selected: ${file.name} (${size} MB). Ready to attach when you record the payment.`;
-            receiptFeedback.setAttribute('role', file.size > 5 * 1024 * 1024 ? 'alert' : 'status');
-        }
-    });
-}

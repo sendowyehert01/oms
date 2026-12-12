@@ -81,11 +81,13 @@ test('the workspace shows the requested columns, scoped row actions, and one inl
     $staff = User::factory()->create();
     $actor = $isAdmin ? User::factory()->admin()->create() : $staff;
     $client = Customer::factory()->for($staff, 'creator')->create(['company_name' => 'Alder & Sons Packaging']);
-    $order = Order::factory()->for($client)->for($staff, 'creator')->hasItems(1)->create();
+    $order = Order::factory()->for($client)->for($staff, 'creator')
+        ->hasItems(1, ['quantity' => '1 pcs', 'unit_price' => '1000.00'])->create();
     $otherStaff = User::factory()->create();
     $otherClient = Customer::factory()->for($otherStaff, 'creator')->create(['company_name' => 'Harbor Private Packaging']);
-    Order::factory()->for($otherClient)->for($otherStaff, 'creator')->create();
-    $context = ['search' => 'Packaging', 'page' => 1];
+    Order::factory()->for($otherClient)->for($otherStaff, 'creator')
+        ->hasItems(1, ['quantity' => '1 pcs', 'unit_price' => '1000.00'])->create();
+    $context = ['search' => 'Packaging', 'page' => 1, 'payment' => 'balance_due'];
 
     $response = $this->actingAs($actor)->get(route('orders.workspace.index', $context))->assertOk();
 
@@ -102,12 +104,23 @@ test('the workspace shows the requested columns, scoped row actions, and one inl
     expect($menu)->toBeInstanceOf(DOMElement::class);
     $actions = $xpath->query('.//a | .//button', $menu);
     $labels = array_map(fn (DOMElement $action): string => trim($action->textContent), iterator_to_array($actions));
-    expect($labels)->toBe($expectedActions);
-    $view = Request::create($actions->item(0)->getAttribute('href'));
+    expect($labels)->toEqualCanonicalizing($expectedActions);
+    $view = Request::create($xpath->query('.//a[@data-view-order]', $menu)->item(0)->getAttribute('href'));
     expect($view->getPathInfo())->toBe(route('orders.show', ['order' => $order], absolute: false));
-    expect($view->query())->toEqual(['from' => 'workspace', 'search' => 'Packaging', 'page' => '1']);
+    expect($view->query())->toEqual(['from' => 'workspace', 'search' => 'Packaging', 'page' => '1', 'payment' => 'balance_due']);
+    $paymentLink = $xpath->query('.//a[@data-record-order-payment]', $menu)->item(0);
+    expect($paymentLink)->toBeInstanceOf(DOMElement::class);
+    expect(Request::create($paymentLink->getAttribute('href'))->getPathInfo())
+        ->toBe(route('orders.payments.create', ['order' => $order], absolute: false));
+    $transactionsLink = $xpath->query('.//a[@data-order-transactions]', $menu)->item(0);
+    expect($transactionsLink)->toBeInstanceOf(DOMElement::class);
+    $transactions = Request::create($transactionsLink->getAttribute('href'));
+    expect($transactions->getPathInfo())->toBe(route('orders.payments.index', ['order' => $order], absolute: false));
+    expect($transactions->query('search'))->toBe('Packaging');
+    expect($transactions->query('payment'))->toBe('balance_due');
+    expect($transactions->query('page'))->toBe('1');
     if ($isAdmin) {
-        $delete = Request::create($actions->item(1)->getAttribute('data-delete-url'));
+        $delete = Request::create($xpath->query('.//button[@data-delete-url]', $menu)->item(0)->getAttribute('data-delete-url'));
         expect($delete->getPathInfo())->toBe(route('orders.destroy', ['order' => $order], absolute: false));
         expect($delete->query())->toEqual($view->query());
     }
@@ -145,8 +158,8 @@ test('the workspace shows the requested columns, scoped row actions, and one inl
     expect($xpath->query('.//select[@name="terms_of_payment"]', $information)->length)->toBe(1);
     expect($xpath->query('.//input[@name="payment_due_date"]', $information)->length)->toBe($isAdmin ? 1 : 0);
 })->with([
-    'administrators' => [true, ['View', 'Delete']],
-    'staff' => [false, ['View']],
+    'administrators' => [true, ['View', 'Record payment', 'Transactions', 'Delete']],
+    'staff' => [false, ['View', 'Record payment', 'Transactions']],
 ]);
 
 test('the classic list still links to the original customer-choice wizard', function (): void {

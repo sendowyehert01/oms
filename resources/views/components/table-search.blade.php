@@ -1,6 +1,7 @@
 @props(['id', 'action', 'label', 'placeholder', 'search' => ''])
 
 <form action="{{ $action }}" method="GET" role="search">
+    {{ $slot }}
     <label for="{{ $id }}" class="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-200">{{ $label }}</label>
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div class="relative flex-1 sm:max-w-md">

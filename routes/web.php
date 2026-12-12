@@ -52,6 +52,7 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/orders/{order}/payment-due-date', PaymentDueDateController::class)->whereNumber('order')->name('orders.payment-due-date.update');
     Route::post('/orders/{order}/status', OrderStatusController::class)->whereNumber('order')->name('orders.status.update');
     Route::post('/orders/{order}/items/{item}/production', OrderItemProductionController::class)->scopeBindings()->whereNumber(['order', 'item'])->name('orders.items.production.update');
+    Route::get('/orders/{order}/payments', [PaymentController::class, 'index'])->whereNumber('order')->name('orders.payments.index');
     Route::get('/orders/{order}/payments/create', [PaymentController::class, 'create'])->whereNumber('order')->name('orders.payments.create');
     Route::post('/orders/{order}/payments', [PaymentController::class, 'store'])->whereNumber('order')->name('orders.payments.store');
     Route::get('/orders/{order}/payments/{payment}/receipt', [PaymentReceiptController::class, 'show'])->whereNumber(['order', 'payment'])->name('orders.payments.receipt');

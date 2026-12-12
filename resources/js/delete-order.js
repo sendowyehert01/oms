@@ -1,3 +1,5 @@
+import { replaceOrdersList } from './orders-list.js';
+
 const dialog = document.getElementById('delete-order-dialog');
 
 if (dialog && typeof dialog.showModal === 'function') {
@@ -82,15 +84,11 @@ if (dialog && typeof dialog.showModal === 'function') {
             }
 
             deletionResult = result;
-            const updatedDocument = new DOMParser().parseFromString(result.html || '', 'text/html');
-            const updatedList = updatedDocument.querySelector('[data-orders-list]');
-            if (!updatedList) {
+            if (!replaceOrdersList(result.html || '')) {
                 window.location.assign(result.redirect_url || document.querySelector('[data-orders-list]').dataset.listUrl);
                 return;
             }
 
-            document.querySelector('[data-orders-list]').replaceWith(updatedList);
-            window.history.replaceState(window.history.state, '', updatedList.dataset.listUrl);
             setProcessing(false);
             dialog.close();
             successNotice.textContent = result.message;
@@ -119,4 +117,5 @@ if (dialog && typeof dialog.showModal === 'function') {
     });
 
     enableDeleteButtons();
+    document.addEventListener('orders-list-updated', enableDeleteButtons);
 }

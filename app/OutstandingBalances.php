@@ -14,22 +14,31 @@ class OutstandingBalances
     /** @return Builder<Order> */
     public function orders(User $user): Builder
     {
+        return $this->ordersWithBalances($user)->where('balance_in_cents', '>', 0);
+    }
+
+    /** @return Builder<Order> */
+    public function ordersWithBalances(User $user): Builder
+    {
         $driver = Order::query()->getConnection()->getDriverName();
         $integerType = match ($driver) {
-            'mysql', 'mariadb' => 'SIGNED', 'pgsql' => 'BIGINT', default => 'INTEGER'
+            'mysql', 'mariadb' => 'SIGNED', 'pgsql', 'sqlsrv' => 'BIGINT', default => 'INTEGER'
         };
         $quantity = "CAST(ROUND(CAST(REPLACE(REPLACE(quantity, ' pcs', ''), ' kgs', '') AS DECIMAL(12,2)) * 100, 0) AS ".$integerType.')';
         $price = 'CAST(ROUND(unit_price * 100, 0) AS '.$integerType.')';
         $product = '('.$quantity.' * '.$price.' + 50)';
         $subtotal = in_array($driver, ['mysql', 'mariadb'], true) ? '('.$product.' DIV 100)' : '('.$product.' / 100)';
+        $paymentCents = $driver === 'sqlite'
+            ? "CAST(amount AS INTEGER) * 100 + CASE WHEN instr(amount, '.') > 0 THEN CAST(substr(substr(amount, instr(amount, '.') + 1) || '00', 1, 2) AS INTEGER) ELSE 0 END"
+            : 'CAST(ROUND(amount * 100, 0) AS '.$integerType.')';
         $totals = Order::query()->visibleTo($user)->select('orders.*')->addSelect([
             'total_amount_in_cents' => OrderItem::query()->selectRaw('COALESCE(SUM('.$subtotal.'), 0)')->whereColumn('order_id', 'orders.id'),
-            'total_paid_in_cents' => Payment::query()->selectRaw('COALESCE(SUM(CAST(ROUND(amount * 100, 0) AS '.$integerType.')), 0)')->whereColumn('order_id', 'orders.id'),
+            'total_paid_in_cents' => Payment::query()->selectRaw('COALESCE(SUM('.$paymentCents.'), 0)')->whereColumn('order_id', 'orders.id'),
         ]);
         $balances = Order::query()->fromSub($totals, 'orders')->select('orders.*')
             ->selectRaw('CASE WHEN total_amount_in_cents > total_paid_in_cents THEN total_amount_in_cents - total_paid_in_cents ELSE 0 END AS balance_in_cents');
 
-        return Order::query()->fromSub($balances, 'orders')->select('orders.*')->where('balance_in_cents', '>', 0)
+        return Order::query()->fromSub($balances, 'orders')->select('orders.*')
             ->withCasts(['balance_in_cents' => 'integer', 'total_amount_in_cents' => 'integer', 'total_paid_in_cents' => 'integer']);
     }
 
